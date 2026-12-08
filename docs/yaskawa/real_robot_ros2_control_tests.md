@@ -120,18 +120,28 @@ Mock (`publish_robot_tf:=false` with MoveIt) and Gazebo, right arm unless stated
 | `start_traj_mode` while point-queue mode is active | Refused: 114, "Another trajectory mode is already active" |
 | `start_point_queue_mode` again in point-queue mode | 1 READY, nothing changed |
 
+## Montrac cycle, 8/12/2026 (development laptop, then right arm)
+
+`mfja_yaskawa_pick_place` 0.2.0, places taught on the real cell (home, handover, T1 to T3, M1, M2):
+
+| Check | Result |
+|---|---|
+| Mock: cube carried straight from table spot T1 to Montrac station M1 | Refused by MoveIt's path check: finger `mors_link1` touches the block of station M2 (`ergots2_link`) on the way. The cube is now carried through home |
+| Mock: `--table T1 --montrac M1 --back T3 --skip-handover`, then `--table T2 --montrac M2 --back T1` with the handover | Passed: places within 0.4 mm, vertical lines within 0.002 mm, home and handover within 0.0003 rad |
+| Real: `--gripper-only`, then `gripper.py close` and `open` | Requests read back at 1, but the fingers did not move: to investigate on the controller side (robot group selected on the teach pendant, job `gestion_pince`) |
+| Real: cycle at speed scaling 0.10 | Handover and table spot T1 reached; the motion from above T1 to home stopped twice by the safety unit: pendant "SPEED LIMIT (FUNCTIONAL SAFETY)", drives off, `arm_controller` aborted (status 6, MoveIt code -4). Planned gripper speed on that motion 160-180 mm/s, against 110-135 mm/s on the motion from home to the handover, which passed |
+| Real: `--table T1 --montrac M1 --back T3 --skip-handover` at speed scaling 0.05, no cube | Passed: every motion of the three phases, places within 0.25 mm, vertical lines within 0.02 mm, home within 0.0003 rad |
+| Real: planning on the robot PC | Every plan answered (the 20 s timeout of 7/12/2026 did not come back with a single `move_group` running) |
+
 ## Next
 
 1. Real right arm: regression with the shared configuration, MoveIt Plan and Execute through `arm_controller`,
    a real emergency stop followed by the recovery sequence, an emergency stop during motion, a motion of
    several joints at once, an endurance run.
 2. The same tests on the left arm.
-3. Montrac cycle (`mfja_yaskawa_pick_place`): home, handover, table spots T1 to T3 and Montrac stations M1
-   and M2 taught on the real cell on 8/12/2026 (the stations agree with the planning model within 5 mm);
-   run the cycle with mock hardware, then on the real right arm:
-   `--gripper-only`, then one cycle with a shuttle stopped at the station. On the robot PC, first find why
-   `plan_kinematic_path` gave no answer within 20 s on 7/12/2026 (MoveIt build type, a second `move_group`
-   or an agent left running during the mock test).
+3. Montrac cycle (`mfja_yaskawa_pick_place`): make the gripper act on the real arm, then run a full cycle
+   with the cube and a shuttle stopped at the station. Ask the platform manager for the speed limit of the
+   safety unit (value and monitored points) to set the speed with a known margin.
 4. Watch the call failure rate during motion; read the cause of the point refused by MotoROS2.
 5. Simulation: the gripper fingers in Gazebo (the gripper interfaces are already those of the real arm).
    Interfaces, controllers and start-up are now the same as on the real arms; the real procedure is

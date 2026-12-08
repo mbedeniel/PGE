@@ -50,7 +50,9 @@ approach_height_m: 0.085
 # The cube is released this much above the taught pose, so that it does not hit its support.
 release_clearance_m: 0.003
 # Scaling of the maximum joint velocities and accelerations (the program refuses above 0.25).
-speed_scaling: 0.10
+# 0.05: at 0.10 the safety unit of the robot controller stopped the real arm ("SPEED LIMIT
+# (FUNCTIONAL SAFETY)") on the motion from above T1 to home (README of mfja_yaskawa, "Speed").
+speed_scaling: 0.05
 # Largest TCP error accepted after a motion near a place, and joint error at home and handover.
 tcp_tolerance_m: 0.009
 joint_tolerance_rad: 0.01

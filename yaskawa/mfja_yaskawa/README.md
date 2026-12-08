@@ -421,6 +421,13 @@ Choices, and why:
   `mors_link1` and `ergots2_link`). Through home, the arm reaches each station from above: for every taught
   place, the gripper and the cube stay at least 79 mm from the station blocks and the rail and 103 mm above
   the table (computed on the planning model). When MoveIt refuses a plan, its terminal says why.
+- **Speed.** `speed_scaling` is 0.05 (5 % of the joint velocity and acceleration limits). At 0.10 the safety unit of
+  the robot controller stopped the real arm twice on the motion from above T1 to home (pendant: "SPEED LIMIT
+  (FUNCTIONAL SAFETY)", drives off, `arm_controller` aborted): several joints turn together with the arm
+  stretched, and the planned gripper speed reaches 160-180 mm/s there, against 110-135 mm/s on the motions that
+  passed. The safety unit measures the real motion, which can be faster than the plan for short moments; at 0.05
+  every motion stays below about 90 mm/s, and the whole cycle passed on the real arm (8/12/2026). The limit
+  itself is a setting of the platform (value and monitored points to confirm with the platform manager).
 - **Execution through `arm_controller`.** MoveIt sends each motion to `<ns>/arm_controller/follow_joint_trajectory`
   (`config/moveit_controllers.yaml` of `mfja_yaskawa_bringup`). On the real arm this is point-queue mode
   through `motoros2_hw_interfaces`: no 200-point limit, and the same controller as with mock hardware.
@@ -499,7 +506,7 @@ ros2 run mfja_yaskawa_pick_place pick_place --table T1 --montrac M1 --back T1
 ```
 
 Before the first real run: teach every pose used, check what the `init` request does (`gripper.start_request`,
-use `open` otherwise), make sure a shuttle is stopped at the chosen station, keep the speed scaling at 0.10 and
+use `open` otherwise), make sure a shuttle is stopped at the chosen station, keep the speed scaling at 0.05 and
 the teach pendant in hand, and start with `--gripper-only`. The robot group must be selected on the teach pendant
 for the gripper (Shift + Robot).
 
