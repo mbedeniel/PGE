@@ -5,7 +5,7 @@
   <version>0.8.0</version>
   <description>
     Metapackage of the MFJA Room 315 Yaskawa arms (HC10, HC10DT): description,
-    bringup, Gazebo simulation and its hardware system, pick and place. Entry point of the documentation (README.md).
+    bringup, Gazebo simulation and its hardware system, Montrac cycle. Entry point of the documentation (README.md).
   </description>
   <maintainer email="ryan-niel.tayou-mbede@utoulouse.fr">Niel MBEDE</maintainer>
   <license>Apache-2.0</license>

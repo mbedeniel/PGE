@@ -2,11 +2,13 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>mfja_yaskawa_pick_place</name>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <description>
-    Pick and place of a cube between two stations of the right Yaskawa HC10 table, planned with
-    MoveIt and executed by arm_controller, the gripper driven by gripper_controller: the same
-    program and the same controllers with mock hardware and on the real arm.
+    Montrac cycle of the right Yaskawa HC10: the cube handed over by the operator goes to a table
+    spot, to a Montrac station and back to a table spot, at places taught on the real cell.
+    Motions planned with MoveIt and executed by arm_controller, gripper driven by
+    gripper_controller: the same program and the same controllers with mock hardware and on the
+    real arm.
   </description>
   <maintainer email="ryan-niel.tayou-mbede@utoulouse.fr">Niel MBEDE</maintainer>
   <license>Apache-2.0</license>

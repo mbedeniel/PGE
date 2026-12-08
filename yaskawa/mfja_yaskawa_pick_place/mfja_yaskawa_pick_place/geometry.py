@@ -88,16 +88,3 @@ def joint_detour(points):
         t = min(1.0, max(0.0, t))
         worst = max(worst, max(abs(o - t * d) for o, d in zip(offset, delta)))
     return worst
-
-
-def point_in_base(point, base_position, base_yaw):
-    """Point of a world frame expressed in the frame of a robot base placed at
-    `base_position` with `base_yaw` about z."""
-    dx, dy, dz = (p - b for p, b in zip(point, base_position))
-    c, s = math.cos(base_yaw), math.sin(base_yaw)
-    return (c * dx + s * dy, -s * dx + c * dy, dz)
-
-
-def orientation_in_base(orientation, base_yaw):
-    """Orientation of a world frame expressed in the frame of a robot base turned by `base_yaw`."""
-    return quaternion_multiply(yaw_quaternion(-base_yaw), orientation)

@@ -126,8 +126,12 @@ Mock (`publish_robot_tf:=false` with MoveIt) and Gazebo, right arm unless stated
    a real emergency stop followed by the recovery sequence, an emergency stop during motion, a motion of
    several joints at once, an endurance run.
 2. The same tests on the left arm.
-3. Pick and place (`mfja_yaskawa_pick_place`): with mock hardware first, then on the real right arm after
-   measuring the stations and the TCP: `--gripper-only`, then one transfer from A to B.
+3. Montrac cycle (`mfja_yaskawa_pick_place`): home, handover, table spots T1 to T3 and Montrac stations M1
+   and M2 taught on the real cell on 8/12/2026 (the stations agree with the planning model within 5 mm);
+   run the cycle with mock hardware, then on the real right arm:
+   `--gripper-only`, then one cycle with a shuttle stopped at the station. On the robot PC, first find why
+   `plan_kinematic_path` gave no answer within 20 s on 7/12/2026 (MoveIt build type, a second `move_group`
+   or an agent left running during the mock test).
 4. Watch the call failure rate during motion; read the cause of the point refused by MotoROS2.
 5. Simulation: the gripper fingers in Gazebo (the gripper interfaces are already those of the real arm).
    Interfaces, controllers and start-up are now the same as on the real arms; the real procedure is

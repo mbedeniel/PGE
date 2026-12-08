@@ -17,7 +17,7 @@ following the organisation of the MOTKIN example (course notes, ch. 22–23).
 | `mfja_yaskawa_gazebo` | Gazebo launches (empty world or the running twin), cell file |
 | `mfja_yaskawa_gz_hardware` | Gazebo hardware system with the ros2_control interfaces of the real arms (C++ plugin loaded by gz_ros2_control) |
 | `mfja_yaskawa_motoros2_sim` | Imitation of the MotoROS2 interface in front of the simulated controllers |
-| `mfja_yaskawa_pick_place` | Pick and place of a cube between two stations of the right HC10 table, through MoveIt, `arm_controller` and `gripper_controller` |
+| `mfja_yaskawa_pick_place` | Montrac cycle of the right HC10 (operator, table, Montrac station, table) at taught places, through MoveIt, `arm_controller` and `gripper_controller` |
 
 Real cell: left = HC10DT, white covers, namespace `yaskawa_LEFT`;
 right = HC10, blue covers, namespace `yaskawa_RIGHT`.
@@ -366,25 +366,61 @@ The robot group must be selected on the teach pendant (Shift + Robot) for the gr
 no feedback of the gripper position yet: the states are the requests read back from the outputs. In
 Gazebo the gripper requests go through the same interfaces, but the fingers are not simulated.
 
-## Pick and place on the right arm
+## Montrac cycle on the right arm
 
-`mfja_yaskawa_pick_place` moves a 50 mm cube between two stations, A and B, of the right HC10 table. The same
-program runs with mock hardware (RViz) and on the real arm: it only talks to MoveIt, to `arm_controller`
-and to `gripper_controller`, which are the same in every mode ("Same controllers in simulation and on the
-real arms" above). The motion is the one of the team's Gazebo pick and place (repository
-`mfja-yaskawa-integration`): stations, approach height, grasp orientation, inverse kinematics seeds,
-straight descents and rest pose are unchanged.
+`mfja_yaskawa_pick_place` moves a 50 mm cube between the operator, the table and the Montrac with the right
+HC10. The same program runs with mock hardware (RViz) and on the real arm: it only talks to MoveIt, to
+`arm_controller` and to `gripper_controller`, which are the same in every mode ("Same controllers in
+simulation and on the real arms" above).
+
+```bash
+ros2 run mfja_yaskawa_pick_place pick_place --table T1 --montrac M2 --back T3
+```
+
+| Phase | What the arm does | Ends at |
+|---|---|---|
+| 1. preparation | goes to the handover pose and opens; the operator puts the cube between the fingers and presses Enter; the arm closes and puts the cube on table spot `--table` | home |
+| 2. pick and place one | takes the cube on `--table`, carries it through home and puts it on the shuttle at Montrac station `--montrac` | home |
+| 3. pick and place two | takes the cube back on `--montrac`, carries it through home and puts it on table spot `--back` | home |
+
+The places are named in `config/montrac_cycle.yaml` (`T1`, `T2`, ... on the table, `M1`, `M2` at the Montrac),
+so the start and end of the cube are chosen at launch, and a new place is a new line of the file. The shuttle
+is assumed to be stopped at the station: **the program does not check it**, the operator does. With
+`--skip-handover` the cube is already on `--table` and phase 1 only brings the arm home. This replaces the
+pick and place between two table stations ported from the team's Gazebo program (commit `45b131e`), whose cube
+never went to the Montrac.
+
+Motions at each place:
 
 | Stage | Motion |
 |---|---|
-| approach | inverse kinematics of the pose 85 mm above the cube (seed of the station), then a planned joint motion |
-| descend, lift, place, retract | straight lines of the TCP, orientation kept |
-| transfer | direct joint motion to the inverse kinematics solution above the other station (seed of that station) |
-| grasp, release | gripper request `close`, then `open`, as pulses |
-| rest | planned joint motion to the rest pose (all joints at 0) |
+| approach | direct joint motion to the pose `approach_height_m` (85 mm) above the place; the taught joints seed the inverse kinematics |
+| descend / lower | straight vertical line down to the grasp pose / to `release_clearance_m` (3 mm) above it |
+| grasp / release | gripper request `close` / `open`, as pulses |
+| lift / retract | straight vertical line back to the approach pose |
+| home, handover | direct joint motion to the taught joints (home is also the way between table and Montrac) |
 
 Choices, and why:
 
+- **Places taught as joints.** Each place is the joint positions of the arm holding the open gripper around the
+  cube on the real cell, gripper pointing down, at the grasp height ([Teach the places](#teach-the-places)). The
+  program grasps and releases exactly there: an error on the TCP length or on the cell model does not move the
+  cube. The joints also seed the inverse kinematics, so the arm keeps the taught configuration (elbow, wrist).
+  Values not taught yet (`taught: false`) come from the planning model and only serve the test with mock
+  hardware; the program warns when it uses one.
+- **Direct joint motions between poses.** Between home, handover and the poses above the places, the arm makes
+  a point to point motion, as one programmed on the pendant: MoveIt plans it and checks it for collisions, and
+  the program refuses a plan that leaves the straight line in joint space by more than 0.01 rad, so the path
+  stays predictable. Long straight lines of the TCP are avoided: between two places joint 5 may change sign,
+  and a straight line then crosses the wrist singularity (joints 4 and 6 aligned), where MoveIt's inverse
+  kinematics stops and joints 4 and 6 would have to turn fast (seen with mock hardware on 7/12/2026). The
+  vertical lines near a place cross joint 5 = 0 without moving joints 4 and 6.
+- **The cube is carried through home.** The direct joint motion between a table spot and a Montrac station
+  passes over the other station: with mock hardware (8/12/2026) MoveIt found the path, then its final check
+  found a finger touching the block of station M2 on the way to M1 (`ValidateSolution`, contact between
+  `mors_link1` and `ergots2_link`). Through home, the arm reaches each station from above: for every taught
+  place, the gripper and the cube stay at least 79 mm from the station blocks and the rail and 103 mm above
+  the table (computed on the planning model). When MoveIt refuses a plan, its terminal says why.
 - **Execution through `arm_controller`.** MoveIt sends each motion to `<ns>/arm_controller/follow_joint_trajectory`
   (`config/moveit_controllers.yaml` of `mfja_yaskawa_bringup`). On the real arm this is point-queue mode
   through `motoros2_hw_interfaces`: no 200-point limit, and the same controller as with mock hardware.
@@ -393,35 +429,43 @@ Choices, and why:
   `<ns>/joint_state_broadcaster/dynamic_joint_states`, as in `gripper.py`. On the real arm they reach the
   MotoROS2 outputs through `GPIOSystem`; with mock hardware the commands are copied to the states. Nothing
   writes the MotoROS2 outputs directly, so `GPIOSystem` stays their only writer.
-- **No simulator input.** The cube positions come from `config/table_a_b.yaml`, in `base_link` of the arm.
-  Positions relative to the arm do not depend on a room model, so the same file serves the mock and the
-  real arm. The stations of the Gazebo pick and place were given in the room 315 world; they are converted
-  into `base_link` (`test/test_geometry.py` checks the conversion).
-- **MoveIt model of the real cell.** Planning uses `motoman_hc10_moveit_config` (real gripper and cell) through
-  `launch/yaskawa_moveit.launch.py`. The TCP is 152 mm along the z axis of `tool0` (`tcp_offset_m`), 8 mm
-  above the fingertips of this model, as the 118.2 mm TCP of the Gazebo pick and place was above the shorter
-  fingers of its simplified gripper: the fingers hold the cube the same way. With 118.2 mm the fingertips of
-  the real gripper model would go 20 mm into the table at the grasp, and MoveIt refuses the descent. The cube
-  is a collision object of the planning scene, attached to the tool while it is carried; it may touch the
-  fingers and the table (`collision` in the configuration), nothing else.
-- **Transfer as a joint motion.** With the gripper of the planning model the flange is higher than in the
-  Gazebo pick and place, and joint 5 changes sign between the two stations (-0.05 rad above A, +0.05 rad above
-  B). A straight line between them crosses the wrist singularity, where joints 4 and 6 are aligned: MoveIt's
-  inverse kinematics stops there (47.8 % of the way in the test with mock hardware), and on the real arm joints
-  4 and 6 would have to turn fast. The transfer is therefore a direct joint motion between the same two poses:
-  the TCP stays within 5 mm of the straight line, at the same height, and the tool stays vertical. The program
-  refuses the motion if the plan leaves the direct joint motion by more than 0.01 rad. The vertical motions
-  cross joint 5 = 0 without moving joints 4 and 6, and stay straight lines.
+- **MoveIt model of the real cell.** Planning uses `motoman_hc10_moveit_config` (real gripper, table and Montrac
+  rail) through `launch/yaskawa_moveit.launch.py`. The cube is a collision object of the planning scene,
+  attached to the tool while it is carried; it may touch the fingers and its supports (`collision` in the
+  configuration: the table, the rail and station blocks of the Montrac; the shuttle is not in the model),
+  nothing else. Its centre is drawn at the TCP, 152 mm along the z axis of `tool0` (`tcp_offset_m`), 8 mm above
+  the fingertips of the model.
 - **Frames without TF.** `move_group` expresses poses in the model frame of the planning model (`world`) and
   needs TF for any other frame. The TF of the arm is published in its namespace, where `move_group` does not
-  listen: a pose sent in `base_link` is refused with code -21 (`FRAME_TRANSFORM_FAILURE`). The program therefore asks MoveIt once for the pose
-  of `base_link` in the model frame (forward kinematics, no TF involved) and converts the poses it sends to
-  `compute_ik`, `compute_cartesian_path` and receives from `compute_fk`. The launch file and the planning
-  model stay unchanged, and RViz keeps working as before.
+  listen: a pose sent in `base_link` is refused with code -21 (`FRAME_TRANSFORM_FAILURE`). The program
+  therefore asks MoveIt once for the pose of `base_link` in the model frame (forward kinematics, no TF involved)
+  and converts the poses it sends to `compute_ik` and `compute_cartesian_path` and receives from `compute_fk`.
+  The launch file and the planning model stay unchanged, and RViz keeps working as before.
 - **Checks.** The program refuses to start unless MotoROS2 reports motion possible and `arm_controller` and
-  `gripper_controller` are active; it never changes the robot's mode itself. After each motion it compares
-  the TCP computed from the measured joints with its target (9 mm at most): an arm that did not follow stops
-  the run instead of being reported as a success. Ctrl+C cancels the motion in progress.
+  `gripper_controller` are active; it never changes the robot's mode itself. After each motion it compares the
+  measured position with its target (TCP within 9 mm near a place, joints within 0.01 rad at home and
+  handover): an arm that did not follow stops the run instead of being reported as a success. Ctrl+C cancels
+  the motion in progress.
+
+### Teach the places
+
+On the real cell, with the micro-ROS agent running and the teach pendant in TEACH mode (nothing from ROS
+moves the arm), bring the arm to each pose with the pendant, then print its configuration line:
+
+```bash
+ros2 run mfja_yaskawa_pick_place teach home                 # pose after each phase
+ros2 run mfja_yaskawa_pick_place teach handover             # where the operator gives the cube
+ros2 run mfja_yaskawa_pick_place teach T1 --kind table      # a table spot
+ros2 run mfja_yaskawa_pick_place teach M1 --kind montrac    # a Montrac station, shuttle stopped there
+```
+
+For a place, put the cube where it must be, gripper pointing straight down, fingers open around the cube at the
+height where they grasp it (fingertips about 1 cm above the support), faces of the cube parallel to the
+fingers. Keep the same arm configuration for every pose. Paste each printed line under `poses:` or `places:`
+in `config/montrac_cycle.yaml`, then rebuild the package (the file is installed with it). `teach` only reads
+the joint states (median of 20 samples) and warns if the arm moved during the reading.
+
+### Run it
 
 **With mock hardware** (three terminals, MoveIt and `motoman_hc10_moveit_config` built as in
 [Using the real-robot tools against the simulation](#using-the-real-robot-tools-against-the-simulation)):
@@ -435,14 +479,13 @@ ros2 control switch_controllers -c /yaskawa_RIGHT/controller_manager --activate 
 ros2 launch mfja_yaskawa_bringup yaskawa_moveit.launch.py robot:=right
 ```
 ```bash
-ros2 run mfja_yaskawa_pick_place pick_place                 # one transfer, A to B
-ros2 run mfja_yaskawa_pick_place pick_place --start B       # back from B to A
-ros2 run mfja_yaskawa_pick_place pick_place --cycles 2      # A to B, then back to A
+ros2 run mfja_yaskawa_pick_place pick_place --table T1 --montrac M2 --back T3
 ```
 
-RViz shows the planned paths and the cube of the planning scene. Each stage prints one JSON line (target and
-measured TCP, error, trajectory points) for the test report; 0 trajectory points means the arm was already at
-the target (for instance after an interrupted run), which the measured TCP confirms.
+RViz shows the planned paths and the cube of the planning scene; with mock hardware, press Enter at the handover
+without a cube. Each stage prints one JSON line (phase, place, target and measured position, error, trajectory
+points) for the test report; 0 trajectory points means the arm was already at the target (for instance after an
+interrupted run), which the measured position confirms.
 
 **On the real arm**, after the bring-up of [Procedure, one arm at a time](#procedure-one-arm-at-a-time) up to the
 activation of `arm_controller`, and with MoveIt started as in
@@ -452,17 +495,16 @@ where MoveIt comes from the PC's own workspace, adding this workspace on top of 
 ```bash
 source ~/pge_ws/install/local_setup.bash
 ros2 run mfja_yaskawa_pick_place pick_place --gripper-only
-ros2 run mfja_yaskawa_pick_place pick_place
+ros2 run mfja_yaskawa_pick_place pick_place --table T1 --montrac M1 --back T1
 ```
 
-Before the first real run, check on the cell: the cube placed at station A (`stations` in the configuration,
-to measure on the real table), the TCP of the real fingers (`tcp_offset_m`), and what the `init` request does
-(`gripper.start_request`, use `open` otherwise). Keep the speed scaling at 0.10, the teach pendant in hand,
-and start with `--gripper-only`. The robot group must be selected on the teach pendant for the gripper
-(Shift + Robot).
+Before the first real run: teach every pose used, check what the `init` request does (`gripper.start_request`,
+use `open` otherwise), make sure a shuttle is stopped at the chosen station, keep the speed scaling at 0.10 and
+the teach pendant in hand, and start with `--gripper-only`. The robot group must be selected on the teach pendant
+for the gripper (Shift + Robot).
 
-Not covered yet: the deposit on a Montrac shuttle, and Gazebo (the MoveIt launch runs on wall-clock time; the
-fingers are not simulated).
+Not covered yet: the left arm, the control of the Montrac (call and check of the shuttle), and Gazebo (the
+MoveIt launch runs on wall-clock time; the fingers are not simulated).
 
 ## Still to check on the real robots
 

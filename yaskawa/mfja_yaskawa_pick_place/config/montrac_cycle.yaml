@@ -1,0 +1,74 @@
+# Montrac cycle of the right HC10 (program pick_place of this package):
+#   1. preparation: the operator gives the cube at the handover pose, the arm puts it on --table;
+#   2. pick and place one: from --table to the shuttle at Montrac station --montrac;
+#   3. pick and place two: from --montrac to table spot --back.
+# The arm goes to the home pose after each phase.
+#
+# Every place is taught on the real cell: the arm holds the open gripper around the cube, gripper
+# pointing straight down, at the height where it grasps it. Record the joints with
+#   ros2 run mfja_yaskawa_pick_place teach <name> --kind table|montrac
+# (or ros2 run mfja_yaskawa_pick_place teach home|handover) and paste the printed line here.
+# The program grasps and releases at that pose and approaches it vertically; the joints also seed
+# the inverse kinematics, so teach every place in the same arm configuration (elbow, wrist).
+# All the values below were taught on the real cell on 8/12/2026. A value with taught: false (for
+# instance a place added from the planning model only) serves the test with mock hardware; the
+# program warns when it uses one.
+
+namespace: yaskawa_RIGHT
+planning_group: DN2P1
+frame: base_link
+tool_link: tool0
+# TCP on the z axis of tool0: centre of the cube held by the gripper. The fingers of the planning
+# model end 0.160 m from tool0; the TCP is 8 mm above the fingertips. It sets where the cube is
+# drawn in MoveIt's planning scene; the grasp and release poses come from the taught joints.
+tcp_offset_m: 0.152
+cube_size_m: 0.05
+
+poses:
+  # Pose the arm goes to after each phase (TCP (-0.051, +0.391, +0.694) in base_link).
+  home: {taught: true, joints_rad: [2.15353, -0.21164, 1.37884, -3.10155, 1.58357, 0.90842]}
+  # Pose where the operator puts the cube between the open fingers (TCP (+0.487, -0.199, +0.718)).
+  handover: {taught: true, joints_rad: [-0.06225, -0.01387, 1.59842, -3.11791, 1.57946, 0.06478]}
+
+places:
+  # Table spots (TCP in base_link, cube centre in the planning scene).
+  # T1: TCP (+0.626, -0.172, +0.043)
+  T1: {kind: table, taught: true, joints_rad: [-0.00444, 0.72285, 1.00361, -3.02699, 0.25489, -0.11558]}
+  # T2: TCP (+0.732, -0.172, +0.046)
+  T2: {kind: table, taught: true, joints_rad: [0.00178, 0.78183, 1.22475, -3.02944, 0.41674, -0.11449]}
+  # T3: TCP (+0.624, -0.001, +0.035)
+  T3: {kind: table, taught: true, joints_rad: [0.27093, 0.72059, 0.89076, -2.82064, 0.16319, -0.59830]}
+  # Montrac stations; the shuttle is assumed to be stopped at the station (no check).
+  # M1 is the station closer to the arm.
+  # M1: TCP (-0.546, +0.295, +0.637)
+  M1: {kind: montrac, taught: true, joints_rad: [2.91507, 0.14301, 1.61295, -3.13334, 1.46600, 0.17717]}
+  # M2: TCP (-0.542, +0.703, +0.637)
+  M2: {kind: montrac, taught: true, joints_rad: [2.41364, 0.55889, 2.22811, -3.13204, 1.65565, 0.68212]}
+
+# Vertical distance between a place and the pose the arm comes from and leaves to.
+approach_height_m: 0.085
+# The cube is released this much above the taught pose, so that it does not hit its support.
+release_clearance_m: 0.003
+# Scaling of the maximum joint velocities and accelerations (the program refuses above 0.25).
+speed_scaling: 0.10
+# Largest TCP error accepted after a motion near a place, and joint error at home and handover.
+tcp_tolerance_m: 0.009
+joint_tolerance_rad: 0.01
+
+gripper:
+  # First request of a run. "init" leaves the gripper open; use "open" if it does not on the arm.
+  start_request: init
+  # Time given to the fingers after a request, before the arm moves.
+  settle_s: 1.0
+  # Same pulse as gripper.py: request kept at 1 for hold_s once it reads 1.
+  hold_s: 0.5
+  timeout_s: 3.0
+
+collision:
+  # Links of the planning model that may touch the cube held by the gripper.
+  gripper_links: [cylinder_link, adaptater_plate_link, end_effector_link,
+                  adaptater_mors1_link, adaptater_mors2_link, mors_link1, mors_link2]
+  # Links the cube may rest on, for each kind of place (the shuttle is not in the model).
+  support_links:
+    table: [table_link]
+    montrac: [rail_milieu_link, ergots1_link, ergots2_link]

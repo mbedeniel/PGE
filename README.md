@@ -74,8 +74,8 @@ colcon build --symlink-install --packages-up-to mfja_yaskawa_bringup mfja_yaskaw
 
 `rosdep check` only reports missing system packages. Those of `mfja_yaskawa_gazebo` (Gazebo, `ros_gz_*`) can be
 missing: that package is not built on this PC. MoveIt messages can be reported missing too: on this PC MoveIt
-comes from the PC's own workspace, and the pick and place runs in the MoveIt terminal (Yaskawa README,
-"Pick and place on the right arm"). Every terminal used with the robots then starts with:
+comes from the PC's own workspace, and the Montrac cycle runs in the MoveIt terminal (Yaskawa README,
+"Montrac cycle on the right arm"). Every terminal used with the robots then starts with:
 
 ```bash
 ~/pge_ws/src/PGE/pge_shell.sh
@@ -89,7 +89,7 @@ section "Real robots on ros2_control".
 
 | Path | Content |
 |---|---|
-| [`yaskawa/`](yaskawa/mfja_yaskawa/README.md) | Yaskawa HC10 / HC10DT: description, controllers, Gazebo simulation with the same ROS 2 interface as the real robots (MotoROS2), pick and place on the right arm |
+| [`yaskawa/`](yaskawa/mfja_yaskawa/README.md) | Yaskawa HC10 / HC10DT: description, controllers, Gazebo simulation with the same ROS 2 interface as the real robots (MotoROS2), Montrac cycle on the right arm |
 | [`patches/mfja_3rd_floor_gz/`](patches/mfja_3rd_floor_gz/README.md) | Local fixes for the twin, kept as patches (Gazebo GUI started after the robots are spawned) |
 | [`patches/motoros2_hw_interfaces/`](patches/motoros2_hw_interfaces/README.md) | Local build fix for the MotoROS2 hardware interface |
 | [`docs/montrac/questions.md`](docs/montrac/questions.md) | Questions on the real Montrac (controller, link, devices, safety) and leads collected so far |
