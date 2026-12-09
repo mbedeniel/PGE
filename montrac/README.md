@@ -232,7 +232,7 @@ Then update `montrac_description/config/montrac_right_rail.yaml`:
 - time for a switch to turn;
 - whether the PLC program refuses to turn a switch under a shuttle (`switch_interlock`);
 - the places of the stops, posts and sensors, above all CP1 and CP9 after A1 and A11;
-- whether the HC10 reaches P1 and P2 from the taught joints M1 and M2.
+- whether the HC10 reaches P1 and P2 from the taught joints of MR1 and MR2 (`mfja_yaskawa_pick_place`).
 
 ## Credits
 

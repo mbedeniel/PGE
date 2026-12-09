@@ -1,0 +1,20 @@
+# Pick and place of the right HC10 between two places of config/montrac_cycle.yaml of
+# mfja_yaskawa_pick_place: YR1, YR2, ... on the table, MR1, MR2 at the Montrac posts P1, P2.
+# Server: pick_place_server of mfja_yaskawa_pick_place, action /yaskawa_RIGHT/pick_place.
+# The arm starts by going home, takes the cube at pick_station, carries it through home, puts it
+# at place_station and ends at home. Cancelling the goal stops the motion in progress at once;
+# arm_controller then holds the arm where it is.
+
+# Goal
+string pick_station   # place where the arm takes the cube
+string place_station  # place where the arm puts it
+---
+# Result
+bool success          # true: the motions ran and were checked against the measured positions
+                      # (nothing checks that the cube was really grasped: there is no camera)
+string message        # why the goal failed, or a summary
+---
+# Feedback, after each stage
+string stage          # last stage done: gripper_start, home, approach, descend, grasp, lift,
+                      # lower, release, retract, ...
+string place          # place of that stage, empty at home

@@ -5,7 +5,7 @@ import pytest
 import yaml
 
 from mfja_yaskawa_pick_place.config import (
-    check_config, check_sequence, config_line, load_config,
+    check_config, check_goal, check_sequence, config_line, load_config,
 )
 
 CONFIG = Path(__file__).resolve().parents[1] / 'config' / 'montrac_cycle.yaml'
@@ -21,14 +21,14 @@ def test_default_configuration_is_valid():
     kinds = {name: place['kind'] for name, place in config['places'].items()}
     assert {'table', 'montrac'} == set(kinds.values())
     assert config['speed_scaling'] <= 0.25
-    check_sequence(config, 'T1', 'M1', 'T2')
+    check_sequence(config, 'YR1', 'MR1', 'YR2')
 
 
 @pytest.mark.parametrize('change, message', [
     (lambda c: c['poses'].pop('handover'), 'poses'),
     (lambda c: c['poses']['home'].update(joints_rad=[0.0] * 5), 'poses.home.joints_rad'),
-    (lambda c: c['places']['T1'].update(kind='shelf'), 'places.T1.kind'),
-    (lambda c: c['places']['T1'].update(taught='yes'), 'places.T1.taught'),
+    (lambda c: c['places']['YR1'].update(kind='shelf'), 'places.YR1.kind'),
+    (lambda c: c['places']['YR1'].update(taught='yes'), 'places.YR1.taught'),
     (lambda c: c['places'].update({'1A': {'kind': 'table', 'taught': False,
                                           'joints_rad': [0.0] * 6}}), 'invalid name'),
     (lambda c: [c['places'].pop(n) for n in [n for n, p in c['places'].items()
@@ -46,14 +46,36 @@ def test_invalid_configurations_are_refused(change, message):
 
 
 @pytest.mark.parametrize('table, montrac, back, message', [
-    ('T9', 'M1', 'T2', '--table T9: unknown place'),
-    ('M1', 'M1', 'T2', '--table M1: this place is a montrac place'),
-    ('T1', 'T2', 'T2', '--montrac T2: this place is a table place'),
-    ('T1', 'M1', 'M2', '--back M2: this place is a montrac place'),
+    ('YR9', 'MR1', 'YR2', '--table YR9: unknown place'),
+    ('MR1', 'MR1', 'YR2', '--table MR1: this place is a montrac place'),
+    ('YR1', 'YR2', 'YR2', '--montrac YR2: this place is a table place'),
+    ('YR1', 'MR1', 'MR2', '--back MR2: this place is a montrac place'),
 ])
 def test_wrong_places_are_refused(table, montrac, back, message):
     with pytest.raises(ValueError, match=message):
         check_sequence(load_config(CONFIG), table, montrac, back)
+
+
+def test_places_have_the_names_of_the_orchestrator():
+    places = load_config(CONFIG)['places']
+    assert {'YR1', 'YR2', 'YR3', 'MR1', 'MR2'} <= set(places)
+    assert all(places[name]['kind'] == 'table' for name in ('YR1', 'YR2', 'YR3'))
+    assert all(places[name]['kind'] == 'montrac' for name in ('MR1', 'MR2'))
+
+
+@pytest.mark.parametrize('pick, place, message', [
+    ('YR1', 'MR1', None),
+    ('MR1', 'YR3', None),
+    ('YR9', 'MR1', "pick_station 'YR9': unknown place"),
+    ('YR1', '', "place_station '': unknown place"),
+    ('MR2', 'MR2', 'both MR2'),
+])
+def test_goals_of_the_action_server(pick, place, message):
+    reason = check_goal(load_config(CONFIG), pick, place)
+    if message is None:
+        assert reason is None
+    else:
+        assert message in reason
 
 
 def test_taught_line_fits_the_configuration():

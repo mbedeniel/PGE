@@ -17,7 +17,8 @@ following the organisation of the MOTKIN example (course notes, ch. 22–23).
 | `mfja_yaskawa_gazebo` | Gazebo launches (empty world or the running twin), cell file |
 | `mfja_yaskawa_gz_hardware` | Gazebo hardware system with the ros2_control interfaces of the real arms (C++ plugin loaded by gz_ros2_control) |
 | `mfja_yaskawa_motoros2_sim` | Imitation of the MotoROS2 interface in front of the simulated controllers |
-| `mfja_yaskawa_pick_place` | Montrac cycle of the right HC10 (operator, table, Montrac station, table) at taught places, through MoveIt, `arm_controller` and `gripper_controller` |
+| `mfja_yaskawa_pick_place` | Montrac cycle of the right HC10 (operator, table, Montrac station, table) at taught places, through MoveIt, `arm_controller` and `gripper_controller`; the same pick and place as an action for the orchestrator (`pick_place_server`) |
+| `mfja_yaskawa_interfaces` | Action `PickPlace` offered to the other blocks of the cell |
 
 Real cell: left = HC10DT, white covers, namespace `yaskawa_LEFT`;
 right = HC10, blue covers, namespace `yaskawa_RIGHT`.
@@ -374,7 +375,7 @@ HC10. The same program runs with mock hardware (RViz) and on the real arm: it on
 simulation and on the real arms" above).
 
 ```bash
-ros2 run mfja_yaskawa_pick_place pick_place --table T1 --montrac M2 --back T3
+ros2 run mfja_yaskawa_pick_place pick_place --table YR1 --montrac MR2 --back YR3
 ```
 
 | Phase | What the arm does | Ends at |
@@ -383,8 +384,10 @@ ros2 run mfja_yaskawa_pick_place pick_place --table T1 --montrac M2 --back T3
 | 2. pick and place one | takes the cube on `--table`, carries it through home and puts it on the shuttle at Montrac station `--montrac` | home |
 | 3. pick and place two | takes the cube back on `--montrac`, carries it through home and puts it on table spot `--back` | home |
 
-The places are named in `config/montrac_cycle.yaml` (`T1`, `T2`, ... on the table, `M1`, `M2` at the Montrac),
-so the start and end of the cube are chosen at launch, and a new place is a new line of the file. The shuttle
+The places are named in `config/montrac_cycle.yaml` (`YR1`, `YR2`, ... on the table, `MR1`, `MR2` at the Montrac),
+so the start and end of the cube are chosen at launch, and a new place is a new line of the file. The names are those
+of the orchestrator and of the Montrac: `YR<n>` = table spot n of the Yaskawa Right, `MR<n>` = station n of the Montrac
+Right, at post P<n> of the conveyor (the places were called T1-T3 and M1-M2 until 9/12/2026, with the same taught values). The shuttle
 is assumed to be stopped at the station: **the program does not check it**, the operator does. With
 `--skip-handover` the cube is already on `--table` and phase 1 only brings the arm home. This replaces the
 pick and place between two table stations ported from the team's Gazebo program (commit `45b131e`), whose cube
@@ -417,12 +420,12 @@ Choices, and why:
   vertical lines near a place cross joint 5 = 0 without moving joints 4 and 6.
 - **The cube is carried through home.** The direct joint motion between a table spot and a Montrac station
   passes over the other station: with mock hardware (8/12/2026) MoveIt found the path, then its final check
-  found a finger touching the block of station M2 on the way to M1 (`ValidateSolution`, contact between
+  found a finger touching the block of station MR2 on the way to MR1 (`ValidateSolution`, contact between
   `mors_link1` and `ergots2_link`). Through home, the arm reaches each station from above: for every taught
   place, the gripper and the cube stay at least 79 mm from the station blocks and the rail and 103 mm above
   the table (computed on the planning model). When MoveIt refuses a plan, its terminal says why.
 - **Speed.** `speed_scaling` is 0.05 (5 % of the joint velocity and acceleration limits). At 0.10 the safety unit of
-  the robot controller stopped the real arm twice on the motion from above T1 to home (pendant: "SPEED LIMIT
+  the robot controller stopped the real arm twice on the motion from above YR1 to home (pendant: "SPEED LIMIT
   (FUNCTIONAL SAFETY)", drives off, `arm_controller` aborted): several joints turn together with the arm
   stretched, and the planned gripper speed reaches 160-180 mm/s there, against 110-135 mm/s on the motions that
   passed. The safety unit measures the real motion, which can be faster than the plan for short moments; at 0.05
@@ -462,8 +465,8 @@ moves the arm), bring the arm to each pose with the pendant, then print its conf
 ```bash
 ros2 run mfja_yaskawa_pick_place teach home                 # pose after each phase
 ros2 run mfja_yaskawa_pick_place teach handover             # where the operator gives the cube
-ros2 run mfja_yaskawa_pick_place teach T1 --kind table      # a table spot
-ros2 run mfja_yaskawa_pick_place teach M1 --kind montrac    # a Montrac station, shuttle stopped there
+ros2 run mfja_yaskawa_pick_place teach YR1 --kind table      # a table spot
+ros2 run mfja_yaskawa_pick_place teach MR1 --kind montrac    # a Montrac station, shuttle stopped there
 ```
 
 For a place, put the cube where it must be, gripper pointing straight down, fingers open around the cube at the
@@ -486,7 +489,7 @@ ros2 control switch_controllers -c /yaskawa_RIGHT/controller_manager --activate 
 ros2 launch mfja_yaskawa_bringup yaskawa_moveit.launch.py robot:=right
 ```
 ```bash
-ros2 run mfja_yaskawa_pick_place pick_place --table T1 --montrac M2 --back T3
+ros2 run mfja_yaskawa_pick_place pick_place --table YR1 --montrac MR2 --back YR3
 ```
 
 RViz shows the planned paths and the cube of the planning scene; with mock hardware, press Enter at the handover
@@ -502,7 +505,7 @@ where MoveIt comes from the PC's own workspace, adding this workspace on top of 
 ```bash
 source ~/pge_ws/install/local_setup.bash
 ros2 run mfja_yaskawa_pick_place pick_place --gripper-only
-ros2 run mfja_yaskawa_pick_place pick_place --table T1 --montrac M1 --back T1
+ros2 run mfja_yaskawa_pick_place pick_place --table YR1 --montrac MR1 --back YR1
 ```
 
 Before the first real run: teach every pose used, check what the `init` request does (`gripper.start_request`,
@@ -510,8 +513,47 @@ use `open` otherwise), make sure a shuttle is stopped at the chosen station, kee
 the teach pendant in hand, and start with `--gripper-only`. The robot group must be selected on the teach pendant
 for the gripper (Shift + Robot).
 
-Not covered yet: the left arm, the control of the Montrac (call and check of the shuttle), and Gazebo (the
-MoveIt launch runs on wall-clock time; the fingers are not simulated).
+Not covered yet: the left arm, and Gazebo (the MoveIt launch runs on wall-clock time; the fingers are not
+simulated). The call of the shuttle is the orchestrator's job ([`orchestrator/`](../../orchestrator/README.md)), with the
+action below.
+
+### Pick and place action for the orchestrator
+
+`pick_place_server` offers the same pick and place, one per goal, to the orchestrator:
+
+```bash
+ros2 run mfja_yaskawa_pick_place pick_place_server
+```
+
+| Name (namespace of the arm, `/yaskawa_RIGHT`) | Type | Role |
+|---|---|---|
+| `pick_place` | action `mfja_yaskawa_interfaces/action/PickPlace` | Goal `pick_station`, `place_station` (two places of the configuration file); result `success`, `message`; feedback `stage`, `place` after each stage |
+| `pick_place/check_ready` | service `std_srvs/srv/Trigger` | The checks of the program: motion possible, `arm_controller` and `gripper_controller` active, MoveIt answers |
+
+One goal is what one phase of `pick_place` does, with the same class `Cell`: checks, start request of the gripper,
+home, pick at `pick_station`, home, put at `place_station`, home. The orchestrator sends `pick_place(YR1, MR1)` to
+load the shuttle and `pick_place(MR1, YR3)` to unload it. The arm is started as for the command-line program
+(`start_point_queue_mode`, `arm_controller` active, `yaskawa_moveit.launch.py` running); the server never changes
+the robot's mode.
+
+Choices, and why:
+
+- **An action, not a service.** A pick and place lasts minutes: an action reports each stage and can be cancelled,
+  which the orchestrator needs for the operator's Stop and for its timeouts.
+- **Cancel = stop now.** Cancelling the goal cancels the motion in progress at once, as Ctrl+C does in the program:
+  MoveIt stops the trajectory and `arm_controller` holds the arm where it is. A gripper pulse already started is
+  finished first (at most a few seconds). The run does not continue: the operator clears the cell and resets.
+- **The same code as the program.** The server only adds two hooks to `Cell`: `should_stop()`, checked at every
+  wait, and `on_stage()`, called after each stage for the feedback. Everything the program checks (motion possible,
+  controllers, positions after each motion) is checked for each goal.
+- **One goal at a time.** A goal sent while another runs is refused; a goal with an unknown place, or the same place
+  twice, is aborted with the reason in `message`.
+- **Two nodes.** The motions run on their own node (`pick_place_cell`), spun by the thread of the goal as in the
+  program; the action server and the service run on `pick_place_server` in a multi-threaded executor, so a cancel
+  request is received while the goal runs. Ctrl+C on the server cancels a running goal before the server stops.
+
+`test/test_server.py` checks the server with a stand-in for the motions (goals, feedback, cancel, refusals,
+`check_ready`); the motions themselves are those tested with the program.
 
 ## Still to check on the real robots
 

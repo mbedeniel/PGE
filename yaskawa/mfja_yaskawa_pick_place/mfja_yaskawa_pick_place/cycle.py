@@ -1,8 +1,13 @@
 """Montrac cycle of the right HC10: the cube goes from the operator to the table, to the Montrac
 and back to the table.
 
-    ros2 run mfja_yaskawa_pick_place pick_place --table T1 --montrac M2 --back T3
-    ros2 run mfja_yaskawa_pick_place pick_place --table T1 --montrac M2 --back T3 --skip-handover
+The class Cell does the motions; this command-line program runs one full cycle with it, and
+pick_place_server (server.py) offers one pick and place per goal of a ROS 2 action, for the
+orchestrator.
+
+    ros2 run mfja_yaskawa_pick_place pick_place --table YR1 --montrac MR2 --back YR3
+    ros2 run mfja_yaskawa_pick_place pick_place --table YR1 --montrac MR2 --back YR3 \
+        --skip-handover
     ros2 run mfja_yaskawa_pick_place pick_place --gripper-only
 
 Phases; the arm goes to the home pose after each one:
@@ -87,6 +92,10 @@ IDENTITY = (0.0, 0.0, 0.0, 1.0)
 DIRECT_TOLERANCE_RAD = 0.01
 
 
+class Cancelled(Exception):
+    """Raised inside a run when Cell.should_stop() becomes true (goal of the action cancelled)."""
+
+
 def to_pose(position, orientation):
     x, y, z = position
     qx, qy, qz, qw = orientation
@@ -110,6 +119,10 @@ class Cell:
         self.places = {}
         self.model_frame = None
         self.base_in_model = None
+        # Set by pick_place_server: should_stop() true stops the run at the next wait (the motion
+        # in progress is cancelled, as with Ctrl+C); on_stage(stage, place) after each stage.
+        self.should_stop = None
+        self.on_stage = None
         node.create_subscription(
             JointState, self.path('joint_states'), self._on_joints, qos_profile_sensor_data)
         node.create_subscription(
@@ -130,14 +143,20 @@ class Cell:
     def _on_status(self, msg):
         self.status = msg
 
+    def check_stop(self):
+        if self.should_stop is not None and self.should_stop():
+            raise Cancelled('stop requested')
+
     def spin_for(self, seconds):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
+            self.check_stop()
             rclpy.spin_once(self.node, timeout_sec=0.05)
 
     def spin_until(self, predicate, timeout, what):
         end = time.monotonic() + timeout
         while not predicate():
+            self.check_stop()
             if time.monotonic() >= end:
                 raise TimeoutError(f'{what}: nothing within {timeout:.0f} s.')
             rclpy.spin_once(self.node, timeout_sec=0.05)
@@ -158,6 +177,8 @@ class Cell:
             record['place'] = self.place
         record['joint_positions_rad'] = self.positions
         print(json.dumps({**record, **values}), flush=True)
+        if self.on_stage is not None:
+            self.on_stage(stage, self.place or '')
 
     # ------------------------------------------------------------------ checks
     def motion_possible(self):
@@ -369,7 +390,7 @@ class Cell:
         try:
             self.spin_until(result.done, 300.0, f'{stage}: end of the motion')
         except BaseException:
-            # Ctrl+C or timeout: cancel the motion, as move_joint.py does.
+            # Ctrl+C, timeout or stop requested: cancel the motion, as move_joint.py does.
             print(f'\n{stage}: cancelling the motion...', file=sys.stderr, flush=True)
             cancel = handle.cancel_goal_async()
             rclpy.spin_until_future_complete(self.node, cancel, timeout_sec=2.0)

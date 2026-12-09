@@ -1,0 +1,7 @@
+# Build products of colcon and Python: never in the repository (they hold machine paths).
+build/
+install/
+log/
+__pycache__/
+*.pyc
+.pytest_cache/

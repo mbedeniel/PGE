@@ -1,0 +1,37 @@
+# Settings of the orchestrator (pge_orchestrator), loaded by launch/orchestrator.launch.py.
+/**:
+  ros__parameters:
+    # Namespaces of the blocks: pick_place_server of the right HC10, conveyor_node of the right
+    # Montrac.
+    arm_namespace: yaskawa_RIGHT
+    conveyor_namespace: conveyor
+    # Places an operator may choose at START. They must exist in config/montrac_cycle.yaml of
+    # mfja_yaskawa_pick_place (YR<n>: table spots, MR<n>: Montrac stations) and, for the stations,
+    # in STATIONS of montrac_conveyor/devices.py (MR1 = post P1, MR2 = post P2).
+    table_spots: [YR1, YR2, YR3]
+    stations: [MR1, MR2]
+    # Shuttles NAV_1 to NAV_<max_shuttle> may be chosen; 0 = the closest free one.
+    max_shuttle: 3
+    # TIMEOUT: longest time in each active state, then safety_monitor() goes to ERROR with
+    # TIMEOUT_<STATE>. First values, to measure on the real cell: one pick and place at speed
+    # scaling 0.05 is eleven motions and three gripper requests.
+    timeout_s:
+      verifying: 60.0
+      calling_shuttle: 120.0
+      loading: 600.0
+      circulating: 240.0
+      unloading: 600.0
+    # Longest trip given to envoyer_navette (timeout_s of the request); keep it below the
+    # timeouts of CALLING_SHUTTLE and CIRCULATING.
+    shuttle_trip_timeout_s: 90.0
+    # Wait for a service or an action server to appear.
+    service_wait_s: 5.0
+    # Longest answer of pick_place/check_ready (it waits up to 40 s for missing states).
+    check_ready_timeout_s: 50.0
+    # Longest wait for the arm to stop after a cancel (a gripper pulse is not interrupted).
+    cancel_wait_s: 20.0
+    # verify(): the conveyor states must be younger than this.
+    conveyor_fresh_s: 2.0
+    # Period of safety_monitor() and of the state topic.
+    monitor_period_s: 0.1
+    state_period_s: 1.0

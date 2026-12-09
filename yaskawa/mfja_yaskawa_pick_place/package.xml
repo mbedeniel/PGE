@@ -2,10 +2,11 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>mfja_yaskawa_pick_place</name>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
   <description>
     Montrac cycle of the right Yaskawa HC10: the cube handed over by the operator goes to a table
-    spot, to a Montrac station and back to a table spot, at places taught on the real cell.
+    spot, to a Montrac station and back to a table spot, at places taught on the real cell; and
+    the same pick and place as a ROS 2 action for the orchestrator (pick_place_server).
     Motions planned with MoveIt and executed by arm_controller, gripper driven by
     gripper_controller: the same program and the same controllers with mock hardware and on the
     real arm.
@@ -20,12 +21,14 @@
   <exec_depend>controller_manager_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>industrial_msgs</exec_depend>
+  <exec_depend>mfja_yaskawa_interfaces</exec_depend>
   <exec_depend>moveit_msgs</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>shape_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
 

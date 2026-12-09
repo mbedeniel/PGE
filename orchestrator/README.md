@@ -1,0 +1,187 @@
+# Orchestrator of the J1 cycle
+
+The orchestrator (work package L1) runs the reference scenario J1 on the right side of the cell: the right HC10
+puts a cube on a shuttle of the right Montrac, the shuttle makes a full loop and comes back, the HC10 takes the cube
+back. It implements the state machine of the specification "Machine à états — Orchestrateur pick & place
+Yaskawa / Montrac" (version 3, 9/12/2026) with the same states, function names and prototypes.
+
+```text
+ HMI (or ros2 service call)
+     │  /orchestrator/start, /orchestrator/stop, /orchestrator/reset        /orchestrator/state
+ orchestrator (pge_orchestrator): state machine thread + safety_monitor() thread
+     │                                              │
+     │  action  /yaskawa_RIGHT/pick_place           │  service /conveyor/envoyer_navette
+     │  service /yaskawa_RIGHT/pick_place/check_ready  topics  /conveyor/navettes, ps22, ps21, cmd/liberer_navette
+     │                                              │  services /conveyor/set_supervision, st*/set_release (ERROR)
+ pick_place_server (mfja_yaskawa_pick_place)       conveyor_node (montrac_conveyor)
+     MoveIt, arm_controller, gripper_controller        team supervision, gpio_controller: PLC or Gazebo
+```
+
+| Package | Content |
+|---|---|
+| `pge_orchestrator` | `machine.py` (state machine and safety monitor, no ROS), `orchestrator_node.py` (the functions over ROS 2, HMI services and state topic), `fake_cell.py` (fake Yaskawa and Montrac), configuration, launch, tests |
+| `pge_orchestrator_interfaces` | `StartCycle.srv` and `CycleState.msg`, for the HMI |
+
+## State machine
+
+Every state calls one function; the boolean it returns chooses the transition.
+
+| State | Function | true → | false → |
+|---|---|---|---|
+| IDLE | `wait_start()` | VERIFYING | IDLE (START refused, reason sent back) |
+| VERIFYING | `verify()` | CALLING_SHUTTLE | ERROR |
+| CALLING_SHUTTLE | `call_shuttle(shuttle, station)` | LOADING | ERROR |
+| LOADING | `pick_place(source, station)` | CIRCULATING | ERROR |
+| CIRCULATING | `circulate_shuttle(shuttle, [station])` | UNLOADING | ERROR |
+| UNLOADING | `pick_place(station, destination)` | DONE | ERROR |
+| DONE | `report_done()` | IDLE | — |
+| ERROR | `handle_error(code)` | IDLE | ERROR (called again) |
+
+| Function | What it does over ROS 2 |
+|---|---|
+| `wait_start() -> bool` | Waits for `/orchestrator/start`; checks the parameters against the configuration |
+| `verify() -> bool` | `pick_place/check_ready` of the arm; `envoyer_navette` available, conveyor states fresh (post sensors, `navettes`), at least one shuttle, the chosen one detected |
+| `call_shuttle(shuttle: int, station: str) -> bool` | `envoyer_navette(NAV_<shuttle>, station)`; with `shuttle` 0 the supervision picks the closest free shuttle and the orchestrator keeps its number for the rest of the cycle |
+| `pick_place(pick_station: str, place_station: str) -> bool` | Goal of the action `pick_place`; true when the result is a success |
+| `circulate_shuttle(shuttle: int, stations: list[str]) -> bool` | For each station: if the shuttle is already there, `cmd/liberer_navette` and wait until it has left the post, then `envoyer_navette` to the station. `[station]` makes the full loop |
+| `report_done() -> bool` | End of the cycle on the state topic |
+| `handle_error(code: str) -> bool` | Safe stop (below), cause on the state topic, then true once the operator pressed RESET |
+
+`safety_monitor()` runs in the background from the start of a cycle to DONE or ERROR. It watches three events;
+the first one sets the error code, asks the running function to return at once, and the machine goes to ERROR:
+
+| Code | Event | Cause | State |
+|---|---|---|---|
+| `NOT_READY` | FAIL | `verify()` returned false | VERIFYING |
+| `SHUTTLE_CALL_FAILED` | FAIL | `call_shuttle()` returned false | CALLING_SHUTTLE |
+| `LOADING_FAILED` | FAIL | `pick_place(source, station)` returned false | LOADING |
+| `TRANSPORT_FAILED` | FAIL | `circulate_shuttle()` returned false | CIRCULATING |
+| `UNLOADING_FAILED` | FAIL | `pick_place(station, destination)` returned false | UNLOADING |
+| `TIMEOUT_<STATE>` | TIMEOUT | the state lasted longer than its limit (`timeout_s` in the configuration) | any active state |
+| `ABORTED` | ABORT | `/orchestrator/stop` (Stop on the HMI) | any active state |
+
+`handle_error(code)`, in this order: the arm (a goal still running is cancelled: the motion stops at once and
+`arm_controller` holds the arm); the conveyor (`set_supervision false`, then every stop `st*/set_release false`:
+each shuttle halts at its next stop); the cause on the state topic; then it waits for RESET, turns the supervision
+back on and returns true. If the conveyor does not answer, the safe stop is retried every second and RESET is
+refused until it succeeds. This software stop does not replace the emergency stops and the cell's protections.
+
+## Interfaces for the HMI
+
+In `/orchestrator` (namespace of the launch file):
+
+| Name | Type | Role |
+|---|---|---|
+| `start` | service `pge_orchestrator_interfaces/srv/StartCycle` | START: `shuttle` (0 = closest free, n = `NAV_n`), `source` (`YR<n>`), `station` (`MR<n>`), `destination` (`YR<n>`); answer `success`, `message` (reason of a refusal) |
+| `stop` | service `std_srvs/srv/Trigger` | Stop during a cycle (ABORT) |
+| `reset` | service `std_srvs/srv/Trigger` | RESET in ERROR, accepted once the cell is stopped |
+| `state` | topic `pge_orchestrator_interfaces/msg/CycleState` | `state`, `function` (with its arguments), the cycle parameters, `error_code`, `error_state`, `message` for the operator; at each change and every second, transient local (a new HMI gets the last state at once) |
+
+```bash
+ros2 service call /orchestrator/start pge_orchestrator_interfaces/srv/StartCycle \
+    "{shuttle: 0, source: YR1, station: MR1, destination: YR3}"
+ros2 topic echo /orchestrator/state
+ros2 service call /orchestrator/stop std_srvs/srv/Trigger
+ros2 service call /orchestrator/reset std_srvs/srv/Trigger
+```
+
+Names of the places: `YR<n>` = table spot n of the Yaskawa Right (`config/montrac_cycle.yaml` of
+`mfja_yaskawa_pick_place`), `MR<n>` = station n of the Montrac Right, at post P<n> of the conveyor (`STATIONS` in
+`montrac_conveyor/devices.py`). `config/orchestrator.yaml` lists those an operator may choose: YR1 to YR3, MR1, MR2.
+
+## Running
+
+Build (workspace of the root README, sourced):
+
+```bash
+colcon build --symlink-install --packages-up-to pge_orchestrator mfja_yaskawa_pick_place mfja_yaskawa_bringup montrac
+```
+
+**Without hardware, for the HMI:** the fake cell offers the interfaces of the arm and of the conveyor (same names,
+same types); a pick and place takes about 2 s and a shuttle trip 1 s.
+
+```bash
+ros2 launch pge_orchestrator orchestrator.launch.py fake_cell:=true
+```
+
+Errors can be provoked at any time: `ros2 param set /fake_cell arm_ready false` (NOT_READY), `fail_pick_place true`
+(LOADING_FAILED or UNLOADING_FAILED), `fail_shuttle true` (SHUTTLE_CALL_FAILED or TRANSPORT_FAILED),
+`stage_s 100.0` (TIMEOUT_LOADING once `timeout_s.loading` has passed).
+
+**Arm with mock hardware, Montrac in Gazebo**, one terminal each:
+
+```bash
+ros2 launch montrac_gazebo montrac_gazebo.launch.py shuttles:=1
+```
+```bash
+ros2 launch mfja_yaskawa_bringup yaskawa_mock.launch.py robot_model:=hc10 publish_robot_tf:=false
+```
+```bash
+ros2 service call /yaskawa_RIGHT/start_point_queue_mode motoros2_interfaces/srv/StartPointQueueMode {}
+ros2 control switch_controllers -c /yaskawa_RIGHT/controller_manager --activate arm_controller
+ros2 launch mfja_yaskawa_bringup yaskawa_moveit.launch.py robot:=right
+```
+```bash
+ros2 run mfja_yaskawa_pick_place pick_place_server
+```
+```bash
+ros2 launch pge_orchestrator orchestrator.launch.py
+```
+
+Then START as above, and watch the state topic, RViz (the arm and the cube of the planning scene) and Gazebo (the
+shuttle). At speed scaling 0.05 one pick and place takes a few minutes.
+
+**Real cell:** the conveyor with `montrac_bringup` (`hardware:=real`, see [`montrac/`](../montrac/README.md)) and the
+right arm with the procedure of [`yaskawa/`](../yaskawa/mfja_yaskawa/README.md), then `pick_place_server` and the
+orchestrator as above. First check that the HC10 reaches the shuttle at P1 and P2 from the taught MR1 and MR2, run
+one shuttle on the conveyor, keep the speed scaling at 0.05 and the teach pendant in hand.
+
+Ctrl+C on the orchestrator (or on its launch) cancels a running pick and place before the node stops; a shuttle on
+its way goes on to its target.
+
+## Choices, and why
+
+- **A plain rclpy node, the logic apart.** The states, transitions and the safety monitor are in `machine.py`,
+  which does not use ROS: they are tested with fake functions in a fraction of a second. The node only implements
+  the seven functions and the HMI services.
+- **The blocks keep their own interfaces.** The arm offers an action (a pick and place lasts minutes, reports its
+  stages and can be cancelled); the Montrac keeps the team supervision's `envoyer_navette` service unchanged, so
+  the team's tools and the orchestrator call the same thing.
+- **Shuttle 0 = the closest free one.** The supervision numbers the shuttles `NAV_1`, `NAV_2`, `NAV_3` in the
+  order it detects them, not by physical shuttle: the operator usually lets it choose, and the orchestrator keeps
+  the number it got for the loop and the unloading.
+- **The loop = release, then call back.** The supervision counts a shuttle already at its target as arrived, so
+  sending it to its own station does nothing. The shuttle is released (it leaves the post for the central loop),
+  then sent back to the station: from P1 it passes T6_OUEST, the central loop and P2, and stops at P1 again.
+- **Stop now, stops closed.** On an error the arm stops at once (its goal is cancelled); the supervision is set to
+  tracking only, because while it drives it rewrites the stops every 80 ms, then every stop is closed. A trip
+  asked with `envoyer_navette` cannot be cancelled: the shuttle halts at its next stop and the service call ends
+  on its own timeout. RESET turns the supervision back on: the shuttles move again as the supervision decides.
+- **Functions return as soon as they are asked.** Each function waits in short steps and returns false when
+  `safety_monitor()` raises an event, so TIMEOUT and ABORT take effect within a fraction of a second; the event that came first
+  gives the error code.
+- **No camera.** `true` means that the block executed the action without reporting an error: nothing checks that
+  the cube was grasped or stayed on the shuttle.
+
+## Tests
+
+`colcon test --packages-select pge_orchestrator mfja_yaskawa_pick_place`:
+
+- `pge_orchestrator/test/test_machine.py`: the machine with fake functions (calls and their order, the code of each
+  failure, timeout and Stop interrupting a function, refused START, ERROR held until `handle_error` succeeds, two
+  cycles in a row, checks of the START parameters);
+- `pge_orchestrator/test/test_with_fake_cell.py`: the orchestrator node against the fake cell through the HMI
+  services and the state topic (full cycle, refused START, Stop during LOADING then RESET with the stops closed and
+  the supervision restored, arm not ready, shuttle failure, unloading failure, timeout of LOADING);
+- `mfja_yaskawa_pick_place/test/test_server.py`: the action server with a stand-in for the motions (goals,
+  feedback, cancel within a stage, refusals, `check_ready`).
+
+Still to run: the cycle with the mock arm and the Montrac in Gazebo, then on the real cell; measure the time of
+each state and set the timeouts from it.
+
+## Limits
+
+- One zone (right), one shuttle recommended: with three shuttles the team supervision loses track of them in
+  simulation (see "What the simulation shows about the supervision" in [`montrac/`](../montrac/README.md)).
+- DONE goes back to IDLE without an acknowledgement of the operator.
+- The HMI is not part of this package: it uses the services and the topic above.

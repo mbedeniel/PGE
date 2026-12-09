@@ -2,8 +2,8 @@
 
     ros2 run mfja_yaskawa_pick_place teach home
     ros2 run mfja_yaskawa_pick_place teach handover
-    ros2 run mfja_yaskawa_pick_place teach T1 --kind table
-    ros2 run mfja_yaskawa_pick_place teach M2 --kind montrac
+    ros2 run mfja_yaskawa_pick_place teach YR1 --kind table
+    ros2 run mfja_yaskawa_pick_place teach MR2 --kind montrac
 
 Move the arm with the teach pendant (TEACH mode): this program only reads the joint states that
 MotoROS2 (or its imitation) publishes; it never moves the arm. For a place, hold the open gripper
@@ -29,7 +29,7 @@ SAMPLES = 20
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    parser.add_argument('name', help='home, handover, or the name of a place (T1, M2, ...)')
+    parser.add_argument('name', help='home, handover, or the name of a place (YR1, MR2, ...)')
     parser.add_argument('--kind', choices=KINDS, help='kind of place (not for home and handover)')
     parser.add_argument('--namespace', default='yaskawa_RIGHT', help='namespace of the arm')
     args = parser.parse_args(remove_ros_args(sys.argv)[1:])

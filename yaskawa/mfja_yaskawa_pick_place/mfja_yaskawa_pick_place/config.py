@@ -130,3 +130,15 @@ def check_sequence(config, table, montrac, back):
         if places[name]['kind'] != kind:
             raise ValueError(f'{option} {name}: this place is a {places[name]["kind"]} place, '
                              f'not a {kind} place.')
+
+
+def check_goal(config, pick_station, place_station):
+    """Reason why a goal of pick_place_server is refused, or None if the two places are valid."""
+    places = config['places']
+    for field, name in (('pick_station', pick_station), ('place_station', place_station)):
+        if name not in places:
+            known = ', '.join(places)
+            return f'{field} {name!r}: unknown place (known places: {known}).'
+    if pick_station == place_station:
+        return f'pick_station and place_station are both {pick_station}.'
+    return None

@@ -1,0 +1,10 @@
+# Start of the pick and place cycle: the operator's START on the HMI (state IDLE, function
+# wait_start()). Refused, with the reason in message, when the orchestrator is not in IDLE or a
+# parameter is not valid; the orchestrator then stays in IDLE.
+int32 shuttle       # 0: the closest free shuttle; n > 0: shuttle NAV_n of the Montrac supervision
+string source       # YR<n>: table spot where the cube is at the start
+string station      # MR<n>: Montrac station where the shuttle is loaded, then unloaded
+string destination  # YR<n>: table spot where the cube ends
+---
+bool success
+string message

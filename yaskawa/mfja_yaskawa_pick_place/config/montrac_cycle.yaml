@@ -1,8 +1,11 @@
-# Montrac cycle of the right HC10 (program pick_place of this package):
-#   1. preparation: the operator gives the cube at the handover pose, the arm puts it on --table;
-#   2. pick and place one: from --table to the shuttle at Montrac station --montrac;
-#   3. pick and place two: from --montrac to table spot --back.
-# The arm goes to the home pose after each phase.
+# Montrac cycle of the right HC10. Two programs of this package read this file:
+#   - pick_place (command line), one full cycle:
+#       1. preparation: the operator gives the cube at the handover pose, the arm puts it on --table;
+#       2. pick and place one: from --table to the shuttle at Montrac station --montrac;
+#       3. pick and place two: from --montrac to table spot --back;
+#   - pick_place_server (action for the orchestrator): one pick and place per goal, between any two
+#     places below.
+# The arm goes to the home pose after each phase or goal.
 #
 # Every place is taught on the real cell: the arm holds the open gripper around the cube, gripper
 # pointing straight down, at the height where it grasps it. Record the joints with
@@ -31,19 +34,23 @@ poses:
   handover: {taught: true, joints_rad: [-0.06225, -0.01387, 1.59842, -3.11791, 1.57946, 0.06478]}
 
 places:
+  # Names shared with the orchestrator (pge_orchestrator) and the Montrac (montrac_conveyor):
+  # YR<n> = table spot n of the Yaskawa Right, MR<n> = station n of the Montrac Right (post P<n>
+  # of the conveyor). Renamed on 9/12/2026 from T1-T3 and M1-M2, same taught values.
   # Table spots (TCP in base_link, cube centre in the planning scene).
-  # T1: TCP (+0.626, -0.172, +0.043)
-  T1: {kind: table, taught: true, joints_rad: [-0.00444, 0.72285, 1.00361, -3.02699, 0.25489, -0.11558]}
-  # T2: TCP (+0.732, -0.172, +0.046)
-  T2: {kind: table, taught: true, joints_rad: [0.00178, 0.78183, 1.22475, -3.02944, 0.41674, -0.11449]}
-  # T3: TCP (+0.624, -0.001, +0.035)
-  T3: {kind: table, taught: true, joints_rad: [0.27093, 0.72059, 0.89076, -2.82064, 0.16319, -0.59830]}
-  # Montrac stations; the shuttle is assumed to be stopped at the station (no check).
-  # M1 is the station closer to the arm.
-  # M1: TCP (-0.546, +0.295, +0.637)
-  M1: {kind: montrac, taught: true, joints_rad: [2.91507, 0.14301, 1.61295, -3.13334, 1.46600, 0.17717]}
-  # M2: TCP (-0.542, +0.703, +0.637)
-  M2: {kind: montrac, taught: true, joints_rad: [2.41364, 0.55889, 2.22811, -3.13204, 1.65565, 0.68212]}
+  # YR1: TCP (+0.626, -0.172, +0.043)
+  YR1: {kind: table, taught: true, joints_rad: [-0.00444, 0.72285, 1.00361, -3.02699, 0.25489, -0.11558]}
+  # YR2: TCP (+0.732, -0.172, +0.046)
+  YR2: {kind: table, taught: true, joints_rad: [0.00178, 0.78183, 1.22475, -3.02944, 0.41674, -0.11449]}
+  # YR3: TCP (+0.624, -0.001, +0.035)
+  YR3: {kind: table, taught: true, joints_rad: [0.27093, 0.72059, 0.89076, -2.82064, 0.16319, -0.59830]}
+  # Montrac stations; the arm assumes the shuttle is stopped at the station: the command-line program
+  # does not check it, the orchestrator calls the shuttle there first.
+  # MR1 (post P1) is the station closer to the arm.
+  # MR1: TCP (-0.546, +0.295, +0.637)
+  MR1: {kind: montrac, taught: true, joints_rad: [2.91507, 0.14301, 1.61295, -3.13334, 1.46600, 0.17717]}
+  # MR2: TCP (-0.542, +0.703, +0.637)
+  MR2: {kind: montrac, taught: true, joints_rad: [2.41364, 0.55889, 2.22811, -3.13204, 1.65565, 0.68212]}
 
 # Vertical distance between a place and the pose the arm comes from and leaves to.
 approach_height_m: 0.085
@@ -51,7 +58,7 @@ approach_height_m: 0.085
 release_clearance_m: 0.003
 # Scaling of the maximum joint velocities and accelerations (the program refuses above 0.25).
 # 0.05: at 0.10 the safety unit of the robot controller stopped the real arm ("SPEED LIMIT
-# (FUNCTIONAL SAFETY)") on the motion from above T1 to home (README of mfja_yaskawa, "Speed").
+# (FUNCTIONAL SAFETY)") on the motion from above YR1 to home (README of mfja_yaskawa, "Speed").
 speed_scaling: 0.05
 # Largest TCP error accepted after a motion near a place, and joint error at home and handover.
 tcp_tolerance_m: 0.009

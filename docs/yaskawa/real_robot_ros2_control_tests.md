@@ -122,7 +122,8 @@ Mock (`publish_robot_tf:=false` with MoveIt) and Gazebo, right arm unless stated
 
 ## Montrac cycle, 8/12/2026 (development laptop, then right arm)
 
-`mfja_yaskawa_pick_place` 0.2.0, places taught on the real cell (home, handover, T1 to T3, M1, M2):
+`mfja_yaskawa_pick_place` 0.2.0, places taught on the real cell (home, handover, T1 to T3, M1, M2; renamed YR1 to YR3,
+MR1, MR2 in 0.3.0 with the same values):
 
 | Check | Result |
 |---|---|
