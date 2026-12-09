@@ -1,0 +1,10 @@
+<library path="montrac_hardware">
+  <class
+    name="montrac_hardware/MontracPlcSystem"
+    type="montrac_hardware::MontracPlcSystem"
+    base_class_type="hardware_interface::SystemInterface">
+    <description>
+      Real Montrac: GPIOs of the conveyor read and written on its PLC through Modbus TCP.
+    </description>
+  </class>
+</library>

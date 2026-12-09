@@ -1,0 +1,60 @@
+<?xml version="1.0"?>
+<!--
+  Root file of the right Montrac (Staubli side, next to the HC10 arm).
+
+  The conveyor has no joint: everything ros2_control sees of it is GPIOs (ros2_control/
+  montrac_io.xacro). The model is a single frame fixed to the world; the rails and the shuttles are
+  models of the world (digital twin), the shuttles being moved by the Gazebo hardware system.
+
+  Arguments
+    gz_sim                  true: Gazebo (gz_ros2_control)
+    use_mock_hardware       true: mock_components/GenericSystem (when gz_sim is false)
+    use_real_hardware       true: real conveyor through its PLC, when the two above are false
+    plc_host                address of the PLC (real conveyor only; required, no default)
+    plc_port                Modbus TCP port of the PLC
+    rail_file               rail, devices and shuttles of the simulation (Gazebo only)
+    shuttle_count           number of shuttles simulated, the first ones of rail_file (Gazebo only;
+                            empty: all)
+    robot_namespace         ROS namespace given to the Gazebo plugin
+    controller_params_file  controller_manager parameters loaded by the Gazebo plugin
+-->
+<robot name="montrac_right" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="gz_sim" default="false"/>
+  <xacro:arg name="use_mock_hardware" default="false"/>
+  <xacro:arg name="use_real_hardware" default="false"/>
+  <xacro:arg name="plc_host" default=""/>
+  <xacro:arg name="plc_port" default="502"/>
+  <xacro:arg name="rail_file" default="$(find montrac_description)/config/montrac_right_rail.yaml"/>
+  <xacro:arg name="shuttle_count" default=""/>
+  <xacro:arg name="robot_namespace" default=""/>
+  <xacro:arg name="controller_params_file" default=""/>
+
+  <xacro:include filename="$(find montrac_description)/urdf/montrac_control.xacro"/>
+
+  <!-- A root link named "world" makes Gazebo fix the model to the world. -->
+  <link name="world"/>
+  <joint name="montrac_right_base_in_world" type="fixed">
+    <parent link="world"/>
+    <child link="montrac_right_base"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+  <!-- Reference frame of the conveyor; the rail file is in the world frame of the twin. A small
+       mass keeps the link when Gazebo converts the description. -->
+  <link name="montrac_right_base">
+    <inertial>
+      <mass value="0.01"/>
+      <inertia ixx="1e-6" ixy="0" ixz="0" iyy="1e-6" iyz="0" izz="1e-6"/>
+    </inertial>
+  </link>
+
+  <xacro:montrac_control name="montrac_right" parent="montrac_right_base"
+                         gz_sim="$(arg gz_sim)"
+                         use_mock_hardware="$(arg use_mock_hardware)"
+                         use_real_hardware="$(arg use_real_hardware)"
+                         plc_host="$(arg plc_host)"
+                         plc_port="$(arg plc_port)"
+                         rail_file="$(arg rail_file)"
+                         shuttle_count="$(arg shuttle_count)"
+                         robot_namespace="$(arg robot_namespace)"
+                         controller_params_file="$(arg controller_params_file)"/>
+</robot>

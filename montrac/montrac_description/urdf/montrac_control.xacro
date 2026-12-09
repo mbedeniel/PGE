@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<!--
+  Chooses the ros2_control part of the description, as for the Yaskawa arms:
+    gz_sim=true             Gazebo (gazebo/montrac_gazebo.urdf.xacro)
+    use_mock_hardware=true  mock hardware (ros2_control/montrac_hardware.ros2_control.xacro)
+    use_real_hardware=true  real conveyor through its PLC (same file)
+    all false               no ros2_control tag (display only)
+  The first true one wins, in this order: the real conveyor is never chosen by default. The GPIOs
+  are the same in every case (ros2_control/montrac_io.xacro).
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="$(find montrac_description)/gazebo/montrac_gazebo.urdf.xacro"/>
+  <xacro:include filename="$(find montrac_description)/ros2_control/montrac_hardware.ros2_control.xacro"/>
+
+  <xacro:macro name="montrac_control"
+               params="name parent gz_sim use_mock_hardware use_real_hardware plc_host plc_port
+                       rail_file robot_namespace controller_params_file shuttle_count:=''">
+    <xacro:property name="use_gz" value="${str(gz_sim).lower() == 'true'}"/>
+    <xacro:property name="use_mock" value="${str(use_mock_hardware).lower() == 'true'}"/>
+    <xacro:property name="use_real" value="${str(use_real_hardware).lower() == 'true'}"/>
+
+    <xacro:if value="${use_gz}">
+      <xacro:montrac_gazebo name="${name}" rail_file="${rail_file}"
+                            robot_namespace="${robot_namespace}"
+                            controller_params_file="${controller_params_file}"
+                            parent="${parent}" shuttle_count="${shuttle_count}"/>
+    </xacro:if>
+    <xacro:if value="${use_mock and not use_gz}">
+      <xacro:montrac_mock_ros2_control name="${name}"/>
+    </xacro:if>
+    <xacro:if value="${use_real and not use_gz and not use_mock}">
+      <xacro:montrac_plc_ros2_control name="${name}" plc_host="${plc_host}" plc_port="${plc_port}"/>
+    </xacro:if>
+  </xacro:macro>
+</robot>

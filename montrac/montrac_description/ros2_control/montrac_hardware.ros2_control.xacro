@@ -1,0 +1,47 @@
+<?xml version="1.0"?>
+<!--
+  Hardware systems of the Montrac without Gazebo.
+
+  Real conveyor: montrac_hardware/MontracPlcSystem, Modbus TCP link with the PLC. plc_host has no
+  default: the address of the PLC is on the platform wiki and is given at launch, never stored in
+  this repository.
+    plc_port             Modbus TCP port of the PLC
+    unit_id              Modbus unit identifier (ignored by the M340 over TCP)
+    poll_period_ms       period of the reads of every register (one request)
+    timeout_ms           connection and reply timeout
+    reconnect_period_ms  wait between two connection attempts after a loss
+    request_repeat_ms    a switch request is sent again at this period while the position
+                         feedback does not confirm it (0: sent once)
+
+  Mock hardware: mock_components/GenericSystem, which copies each command to the state of the same
+  name (stops, indexers); sensors stay at 0 and switches on the left. Used to check the
+  interfaces, the controllers and the nodes above them without the PLC.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="$(find montrac_description)/ros2_control/montrac_io.xacro"/>
+
+  <xacro:macro name="montrac_plc_ros2_control" params="name plc_host plc_port">
+    <ros2_control name="${name}" type="system">
+      <hardware>
+        <plugin>montrac_hardware/MontracPlcSystem</plugin>
+        <param name="plc_host">${plc_host}</param>
+        <param name="plc_port">${plc_port}</param>
+        <param name="unit_id">1</param>
+        <param name="poll_period_ms">100</param>
+        <param name="timeout_ms">500</param>
+        <param name="reconnect_period_ms">1000</param>
+        <param name="request_repeat_ms">1000</param>
+      </hardware>
+      <xacro:montrac_right_io initial_states="false"/>
+    </ros2_control>
+  </xacro:macro>
+
+  <xacro:macro name="montrac_mock_ros2_control" params="name">
+    <ros2_control name="${name}" type="system">
+      <hardware>
+        <plugin>mock_components/GenericSystem</plugin>
+      </hardware>
+      <xacro:montrac_right_io initial_states="true"/>
+    </ros2_control>
+  </xacro:macro>
+</robot>

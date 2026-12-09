@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>montrac_conveyor</name>
+  <version>0.1.0</version>
+  <description>
+    ROS 2 interfaces of the Montrac above ros2_control, the same with the real PLC and in Gazebo:
+    the device topics and services of the team document, and the team shuttle supervision
+    (montrac_logique.py, MIT) with its EnvoyerNavette service, both on the GPIO controller.
+  </description>
+  <maintainer email="ryan-niel.tayou-mbede@utoulouse.fr">Niel MBEDE</maintainer>
+  <license>Apache-2.0</license>
+  <license>MIT</license>
+
+  <exec_depend>control_msgs</exec_depend>
+  <exec_depend>montrac_interfaces</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

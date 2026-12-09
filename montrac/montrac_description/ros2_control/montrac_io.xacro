@@ -1,0 +1,139 @@
+<?xml version="1.0"?>
+<!--
+  Inputs and outputs of the right Montrac (Staubli side, next to the HC10 arm), as ros2_control
+  GPIOs: one GPIO per device, named as on the PLC and in the platform document "Automatismes:
+  convoyeurs a navettes". The same GPIOs are used with the real PLC, the mock hardware and Gazebo,
+  so the controllers above them do not change.
+
+    stop      ST1..ST5, ST20..ST24   command and state "release": 1 let the shuttle pass, 0 stop it
+    indexer   PI1, PI2, PI7, PI8     command and state "engage": 1 engaged
+    switch    A1, A2, A11, A12       command "direction": 1 right, 0 left (seen from the shuttle);
+                                     states "right" and "left": position feedback DiD and DiG
+    sensor    PS*, CP*, CPI*         state "detected": 1 when a shuttle is detected
+    plc       plc                    state "connected": 1 while the PLC answers
+
+  register: holding register of the PLC program (%MW number, Modbus address), from the register
+  map of the team's Montrac program (automate_plc.py, repository 5A-SRI-PGE-USINE4-0-2026/montrac).
+  A switch command uses two request registers of the PLC, one per side (right_register,
+  left_register): the PLC program turns the switch when one of them is set to 1.
+
+  initial_states: true gives the states a value before any command (mock hardware only: the real
+  PLC and Gazebo provide them): sensors 0, stops and indexers 0, switches on the left, plc 1.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="montrac_state" params="name register initial">
+    <state_interface name="${name}">
+      <param name="register">${register}</param>
+      <xacro:if value="${str(initial) != ''}">
+        <param name="initial_value">${initial}</param>
+      </xacro:if>
+    </state_interface>
+  </xacro:macro>
+
+  <xacro:macro name="montrac_stop" params="name register initial_states">
+    <gpio name="${name}">
+      <command_interface name="release">
+        <param name="register">${register}</param>
+      </command_interface>
+      <xacro:montrac_state name="release" register="${register}"
+                           initial="${'0.0' if str(initial_states).lower() == 'true' else ''}"/>
+    </gpio>
+  </xacro:macro>
+
+  <xacro:macro name="montrac_indexer" params="name register initial_states">
+    <gpio name="${name}">
+      <command_interface name="engage">
+        <param name="register">${register}</param>
+      </command_interface>
+      <xacro:montrac_state name="engage" register="${register}"
+                           initial="${'0.0' if str(initial_states).lower() == 'true' else ''}"/>
+    </gpio>
+  </xacro:macro>
+
+  <xacro:macro name="montrac_sensor" params="name register initial_states">
+    <gpio name="${name}">
+      <xacro:montrac_state name="detected" register="${register}"
+                           initial="${'0.0' if str(initial_states).lower() == 'true' else ''}"/>
+    </gpio>
+  </xacro:macro>
+
+  <xacro:macro name="montrac_switch"
+               params="name right_request left_request right_feedback left_feedback initial_states">
+    <gpio name="${name}">
+      <command_interface name="direction">
+        <param name="right_register">${right_request}</param>
+        <param name="left_register">${left_request}</param>
+      </command_interface>
+      <xacro:montrac_state name="right" register="${right_feedback}"
+                           initial="${'0.0' if str(initial_states).lower() == 'true' else ''}"/>
+      <xacro:montrac_state name="left" register="${left_feedback}"
+                           initial="${'1.0' if str(initial_states).lower() == 'true' else ''}"/>
+    </gpio>
+  </xacro:macro>
+
+  <xacro:macro name="montrac_right_io" params="initial_states">
+    <xacro:property name="init" value="${str(initial_states).lower() == 'true'}"/>
+
+    <!-- Switches: request registers right/left, feedback registers right (DiD) / left (DiG). -->
+    <xacro:montrac_switch name="A1"  right_request="101" left_request="102"
+                          right_feedback="160" left_feedback="170" initial_states="${init}"/>
+    <xacro:montrac_switch name="A2"  right_request="103" left_request="104"
+                          right_feedback="161" left_feedback="171" initial_states="${init}"/>
+    <xacro:montrac_switch name="A11" right_request="105" left_request="106"
+                          right_feedback="162" left_feedback="172" initial_states="${init}"/>
+    <xacro:montrac_switch name="A12" right_request="107" left_request="108"
+                          right_feedback="163" left_feedback="173" initial_states="${init}"/>
+
+    <!-- Stops (0 = stop, the PLC default). -->
+    <xacro:montrac_stop name="ST1"  register="110" initial_states="${init}"/>
+    <xacro:montrac_stop name="ST2"  register="111" initial_states="${init}"/>
+    <xacro:montrac_stop name="ST3"  register="112" initial_states="${init}"/>
+    <xacro:montrac_stop name="ST4"  register="113" initial_states="${init}"/>
+    <xacro:montrac_stop name="ST5"  register="114" initial_states="${init}"/>
+    <xacro:montrac_stop name="ST20" register="115" initial_states="${init}"/>
+    <xacro:montrac_stop name="ST21" register="116" initial_states="${init}"/>
+    <xacro:montrac_stop name="ST22" register="117" initial_states="${init}"/>
+    <xacro:montrac_stop name="ST23" register="118" initial_states="${init}"/>
+    <xacro:montrac_stop name="ST24" register="119" initial_states="${init}"/>
+
+    <!-- Presence sensors before the switches and at the posts. -->
+    <xacro:montrac_sensor name="PS1"  register="120" initial_states="${init}"/>
+    <xacro:montrac_sensor name="PS2"  register="121" initial_states="${init}"/>
+    <xacro:montrac_sensor name="PS3"  register="122" initial_states="${init}"/>
+    <xacro:montrac_sensor name="PS4"  register="123" initial_states="${init}"/>
+    <xacro:montrac_sensor name="PS5"  register="124" initial_states="${init}"/>
+    <xacro:montrac_sensor name="PS20" register="125" initial_states="${init}"/>
+    <xacro:montrac_sensor name="PS21" register="126" initial_states="${init}"/>
+    <xacro:montrac_sensor name="PS22" register="127" initial_states="${init}"/>
+    <xacro:montrac_sensor name="PS23" register="128" initial_states="${init}"/>
+    <xacro:montrac_sensor name="PS24" register="129" initial_states="${init}"/>
+
+    <!-- Indexing zones of the posts P3, P4, P2, P1. -->
+    <xacro:montrac_sensor name="CPI1" register="130" initial_states="${init}"/>
+    <xacro:montrac_sensor name="CPI2" register="131" initial_states="${init}"/>
+    <xacro:montrac_sensor name="CPI7" register="132" initial_states="${init}"/>
+    <xacro:montrac_sensor name="CPI8" register="133" initial_states="${init}"/>
+
+    <!-- Sensors after the switches A1 and A11. -->
+    <xacro:montrac_sensor name="CP1"  register="140" initial_states="${init}"/>
+    <xacro:montrac_sensor name="CP2"  register="141" initial_states="${init}"/>
+    <xacro:montrac_sensor name="CP9"  register="142" initial_states="${init}"/>
+    <xacro:montrac_sensor name="CP10" register="143" initial_states="${init}"/>
+
+    <!-- Indexers of the posts P3, P4, P2, P1. -->
+    <xacro:montrac_indexer name="PI1" register="150" initial_states="${init}"/>
+    <xacro:montrac_indexer name="PI2" register="151" initial_states="${init}"/>
+    <xacro:montrac_indexer name="PI7" register="152" initial_states="${init}"/>
+    <xacro:montrac_indexer name="PI8" register="153" initial_states="${init}"/>
+
+    <!-- Link with the PLC (computed by the hardware system, no register). -->
+    <gpio name="plc">
+      <state_interface name="connected">
+        <xacro:if value="${init}">
+          <param name="initial_value">1.0</param>
+        </xacro:if>
+      </state_interface>
+    </gpio>
+  </xacro:macro>
+</robot>

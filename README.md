@@ -30,9 +30,9 @@ vcs import --skip-existing --input src/PGE/pge.repos src/
 git -C src/motoros2_hw_interfaces switch -c pge/local-fixes
 git -C src/motoros2_hw_interfaces apply ../PGE/patches/motoros2_hw_interfaces/0001-declare-realtime-tools-and-trajectory-msgs-dependencies.patch
 git -C src/motoros2_hw_interfaces commit -am "build: declare realtime_tools and trajectory_msgs dependencies"
-rosdep install --from-paths src/PGE src/motoros2_client_interface_dependencies src/yaskawa-global src/ros-industrial src/motoros2_hw_interfaces --ignore-src -y
+rosdep install --from-paths src/PGE src/mfja_3rd_floor_gz src/motoros2_client_interface_dependencies src/yaskawa-global src/ros-industrial src/motoros2_hw_interfaces --ignore-src -y
 colcon build --symlink-install --packages-select motoros2_hw_interfaces --cmake-args -DBUILD_TESTING=OFF
-colcon build --symlink-install --packages-up-to mfja_yaskawa
+colcon build --symlink-install --packages-up-to mfja_yaskawa montrac
 colcon build --packages-select mfja_motoman_hc10
 source install/setup.bash
 ```
@@ -90,6 +90,7 @@ section "Real robots on ros2_control".
 | Path | Content |
 |---|---|
 | [`yaskawa/`](yaskawa/mfja_yaskawa/README.md) | Yaskawa HC10 / HC10DT: description, controllers, Gazebo simulation with the same ROS 2 interface as the real robots (MotoROS2), Montrac cycle on the right arm |
+| [`montrac/`](montrac/README.md) | Right Montrac on ros2_control: PLC hardware system, Gazebo hardware system, GPIO controller, device interfaces and the team's shuttle supervision, the same with the real conveyor and in simulation |
 | [`patches/mfja_3rd_floor_gz/`](patches/mfja_3rd_floor_gz/README.md) | Local fixes for the twin, kept as patches (Gazebo GUI started after the robots are spawned) |
 | [`patches/motoros2_hw_interfaces/`](patches/motoros2_hw_interfaces/README.md) | Local build fix for the MotoROS2 hardware interface |
 | [`docs/montrac/questions.md`](docs/montrac/questions.md) | Questions on the real Montrac (controller, link, devices, safety) and leads collected so far |

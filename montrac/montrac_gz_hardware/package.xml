@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>montrac_gz_hardware</name>
+  <version>0.1.0</version>
+  <description>
+    Gazebo hardware system of the Montrac (MFJA Room 315, right conveyor), loaded by
+    gz_ros2_control in place of the real one: same GPIOs, conveyor behaviour simulated (stops,
+    indexers, switches, sensors, shuttles kept apart), shuttle models moved in the world.
+  </description>
+  <maintainer email="ryan-niel.tayou-mbede@utoulouse.fr">Niel MBEDE</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>gz_ros2_control</depend>
+  <depend>gz_sim_vendor</depend>
+  <depend>hardware_interface</depend>
+  <depend>montrac_hardware</depend>
+  <depend>pluginlib</depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_lifecycle</depend>
+  <depend>yaml_cpp_vendor</depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>montrac_description</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

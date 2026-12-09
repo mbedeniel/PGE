@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>montrac</name>
+  <version>0.1.0</version>
+  <description>
+    Metapackage of the right Montrac of MFJA Room 315 on ros2_control: description, real hardware
+    system (PLC), Gazebo hardware system, controllers, conveyor nodes. Entry point of the
+    documentation (README.md of the montrac folder).
+  </description>
+  <maintainer email="ryan-niel.tayou-mbede@utoulouse.fr">Niel MBEDE</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>montrac_bringup</exec_depend>
+  <exec_depend>montrac_conveyor</exec_depend>
+  <exec_depend>montrac_description</exec_depend>
+  <exec_depend>montrac_gazebo</exec_depend>
+  <exec_depend>montrac_gz_hardware</exec_depend>
+  <exec_depend>montrac_hardware</exec_depend>
+  <exec_depend>montrac_interfaces</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

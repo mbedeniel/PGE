@@ -1,0 +1,62 @@
+<?xml version="1.0"?>
+<!--
+  Gazebo part of the description: the simulated conveyor as a ros2_control hardware system, and the
+  gz_ros2_control plugin that runs the controller_manager inside Gazebo.
+
+  Hardware system: montrac_gz_hardware/MontracGazeboSystem, with the GPIOs of the real conveyor
+  (ros2_control/montrac_io.xacro). It simulates the conveyor as the PLC sees it (stops, indexers,
+  switches, sensors) from rail_file, and moves the shuttle models named in that file
+  (shuttle_count: only the first ones; empty: all).
+  robot_namespace gives the controller_manager the namespace of the real setup (conveyor).
+
+  Anchor joint (Gazebo only): the gz_ros2_control plugin of Jazzy starts its controller_manager
+  only for a model that has at least one joint that is not fixed; it skips fixed joints and stops
+  there otherwise. The conveyor has no joint (everything is GPIOs), so the Gazebo description adds
+  one continuous joint holding a small invisible link, centred on the joint axis so that nothing
+  makes it turn. It is not declared in ros2_control and nothing commands it; the real and mock
+  descriptions do not have it.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="$(find montrac_description)/ros2_control/montrac_io.xacro"/>
+
+  <xacro:macro name="montrac_gazebo"
+               params="name rail_file robot_namespace controller_params_file parent
+                       shuttle_count:=''">
+    <joint name="${name}_gz_anchor_joint" type="continuous">
+      <parent link="${parent}"/>
+      <child link="${name}_gz_anchor"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <dynamics damping="1.0"/>
+    </joint>
+    <link name="${name}_gz_anchor">
+      <inertial>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <mass value="0.01"/>
+        <inertia ixx="1e-6" ixy="0" ixz="0" iyy="1e-6" iyz="0" izz="1e-6"/>
+      </inertial>
+    </link>
+
+    <ros2_control name="${name}" type="system">
+      <hardware>
+        <plugin>montrac_gz_hardware/MontracGazeboSystem</plugin>
+        <param name="rail_file">${rail_file}</param>
+        <xacro:if value="${str(shuttle_count) != ''}">
+          <param name="shuttle_count">${shuttle_count}</param>
+        </xacro:if>
+      </hardware>
+      <xacro:montrac_right_io initial_states="false"/>
+    </ros2_control>
+
+    <gazebo>
+      <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+        <parameters>${controller_params_file}</parameters>
+        <xacro:if value="${robot_namespace != ''}">
+          <ros>
+            <namespace>${robot_namespace}</namespace>
+          </ros>
+        </xacro:if>
+      </plugin>
+    </gazebo>
+  </xacro:macro>
+</robot>

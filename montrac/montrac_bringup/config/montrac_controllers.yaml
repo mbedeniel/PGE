@@ -1,0 +1,112 @@
+# Controllers of the Montrac: the SAME file with the real PLC, the mock hardware and Gazebo. The
+# wildcard keys serve the namespace of the conveyor (/conveyor by default).
+#
+# One standard controller, gpio_controllers/GpioCommandController, carries every GPIO of
+# montrac_description (ros2_control/montrac_io.xacro): it takes the commands of the stops, indexers
+# and switches on <ns>/gpio_controller/commands and publishes every state on
+# <ns>/gpio_controller/gpio_states (control_msgs/msg/DynamicInterfaceGroupValues). How the shuttles
+# are routed is not decided here: the shuttle supervision (montrac_conveyor) sends the commands.
+/**/controller_manager:
+  ros__parameters:
+    update_rate: 50  # Hz; the PLC is read every 100 ms (montrac_hardware), Gazebo steps at this rate
+
+    gpio_controller:
+      type: gpio_controllers/GpioCommandController
+
+/**/gpio_controller:
+  ros__parameters:
+    gpios:
+      - A1
+      - A2
+      - A11
+      - A12
+      - ST1
+      - ST2
+      - ST3
+      - ST4
+      - ST5
+      - ST20
+      - ST21
+      - ST22
+      - ST23
+      - ST24
+      - PI1
+      - PI2
+      - PI7
+      - PI8
+      - PS1
+      - PS2
+      - PS3
+      - PS4
+      - PS5
+      - PS20
+      - PS21
+      - PS22
+      - PS23
+      - PS24
+      - CP1
+      - CP2
+      - CP9
+      - CP10
+      - CPI1
+      - CPI2
+      - CPI7
+      - CPI8
+      - plc
+    command_interfaces:
+      A1: {interfaces: [direction]}
+      A2: {interfaces: [direction]}
+      A11: {interfaces: [direction]}
+      A12: {interfaces: [direction]}
+      ST1: {interfaces: [release]}
+      ST2: {interfaces: [release]}
+      ST3: {interfaces: [release]}
+      ST4: {interfaces: [release]}
+      ST5: {interfaces: [release]}
+      ST20: {interfaces: [release]}
+      ST21: {interfaces: [release]}
+      ST22: {interfaces: [release]}
+      ST23: {interfaces: [release]}
+      ST24: {interfaces: [release]}
+      PI1: {interfaces: [engage]}
+      PI2: {interfaces: [engage]}
+      PI7: {interfaces: [engage]}
+      PI8: {interfaces: [engage]}
+    state_interfaces:
+      A1: {interfaces: [right, left]}
+      A2: {interfaces: [right, left]}
+      A11: {interfaces: [right, left]}
+      A12: {interfaces: [right, left]}
+      ST1: {interfaces: [release]}
+      ST2: {interfaces: [release]}
+      ST3: {interfaces: [release]}
+      ST4: {interfaces: [release]}
+      ST5: {interfaces: [release]}
+      ST20: {interfaces: [release]}
+      ST21: {interfaces: [release]}
+      ST22: {interfaces: [release]}
+      ST23: {interfaces: [release]}
+      ST24: {interfaces: [release]}
+      PI1: {interfaces: [engage]}
+      PI2: {interfaces: [engage]}
+      PI7: {interfaces: [engage]}
+      PI8: {interfaces: [engage]}
+      PS1: {interfaces: [detected]}
+      PS2: {interfaces: [detected]}
+      PS3: {interfaces: [detected]}
+      PS4: {interfaces: [detected]}
+      PS5: {interfaces: [detected]}
+      PS20: {interfaces: [detected]}
+      PS21: {interfaces: [detected]}
+      PS22: {interfaces: [detected]}
+      PS23: {interfaces: [detected]}
+      PS24: {interfaces: [detected]}
+      CP1: {interfaces: [detected]}
+      CP2: {interfaces: [detected]}
+      CP9: {interfaces: [detected]}
+      CP10: {interfaces: [detected]}
+      CPI1: {interfaces: [detected]}
+      CPI2: {interfaces: [detected]}
+      CPI7: {interfaces: [detected]}
+      CPI8: {interfaces: [detected]}
+      plc: {interfaces: [connected]}

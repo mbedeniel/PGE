@@ -1,0 +1,24 @@
+# Models added to the empty world when the Montrac is simulated alone (start_gazebo:=true), so that
+# the rails and the shuttles are seen. Models and poses of the digital twin
+# (mfja_3rd_floor_description, worlds/room_315_only.world), in the world frame of the twin, which is
+# the frame of montrac_right_rail.yaml. In the twin's world (start_gazebo:=false) they are already
+# there and nothing is added.
+#
+# pose: x y z roll pitch yaw
+scenery:
+  - {model: cell_static_droit_final, name: room315_cell_static_droit_final_1, pose: [-15.917, -5.81, 0.0, 0, 0, 0]}
+  - {model: cell_path_right, name: room315_cell_path_right_1, pose: [-13.705, -3.843, 0.733, 0, 0, 3.14]}
+
+# View the Gazebo window is moved to once it is up (the world origin is about 15 m away): camera
+# position (eye) and the point it looks at (target), in metres.
+view:
+  eye: [-12.0, -0.5, 3.8]
+  target: [-14.9, -4.7, 0.8]
+
+# Shuttle model of the twin used for each shuttle of the rail file (same names as in the twin's
+# world). The Gazebo hardware system moves them; they start under the floor until then.
+shuttle_models:
+  room315_right_shuttle_1: room315_shuttle_R1
+  room315_right_shuttle_2: room315_shuttle_R2
+  room315_right_shuttle_3: room315_shuttle_R3
+  room315_right_shuttle_4: room315_shuttle_R4

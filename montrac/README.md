@@ -1,0 +1,241 @@
+# Montrac on ros2_control
+
+The right Montrac of Room 315 (Stäubli side: posts P1 and P2 in front of the HC10 arm, P3 and P4 in front of the
+Stäubli) is driven through ros2_control. The controllers and the nodes above them are the same with the real PLC,
+with mock hardware and in Gazebo. Only the hardware system changes, chosen by a xacro argument.
+
+This follows the plan agreed with the client on 13/11/2026 (poly-rosintro, chapter 22, MOTKIN example):
+
+| Step of the plan | Here |
+|---|---|
+| 1. Simple program without ROS, giving access to the conveyor | The team's `automate_plc.py` (team Montrac repository). Here, `montrac_hardware` adds a Modbus link without ROS (`PlcLink`) and the probe `montrac_plc_probe`. |
+| 2. ros2_control `SystemInterface` plugin, modelled on motkin-ros2-hardware-interface | `montrac_hardware/MontracPlcSystem` |
+| 3. `montrac_description` whose xacro argument `gz_sim` loads the hardware plugin or the Gazebo plugin, replacing the kinematic backend | `montrac_description` + `montrac_gz_hardware/MontracGazeboSystem` |
+
+## Architecture
+
+```text
+ orchestrator, scripts, team tools
+     │  shuttle level: envoyer_navette, cmd/appel_navette, cmd/liberer_navette, navettes, troncons
+     │  device level:  ps1 … cpi8, a1/right … a12/left, a1/set_direction …, st1/set_release …
+ conveyor_node (montrac_conveyor) ── team supervision montrac_logique.py, unchanged
+     │  gpio_controller/commands, gpio_controller/gpio_states
+ gpio_controller (gpio_controllers/GpioCommandController)            same file in every mode
+     │  ros2_control GPIOs (montrac_description/ros2_control/montrac_io.xacro)
+     ├── MontracPlcSystem           real conveyor: PLC through Modbus TCP
+     ├── mock_components/GenericSystem   interfaces only (commands copied to the states)
+     └── MontracGazeboSystem        simulated conveyor, shuttle models moved in Gazebo
+```
+
+Everything runs in the namespace of the conveyor, `/conveyor`, the one of the team document "Interfaces ROS 2 du
+convoyeur à navettes".
+
+## Packages
+
+| Package | Content |
+|---|---|
+| `montrac` | Metapackage; this README |
+| `montrac_interfaces` | `EnvoyerNavette.srv` of the team supervision, unchanged |
+| `montrac_description` | GPIOs of the conveyor with their PLC registers; xacro switch real / mock / Gazebo; rail, devices and shuttles of the simulation (`config/montrac_right_rail.yaml`) |
+| `montrac_hardware` | `MontracPlcSystem` (real conveyor), Modbus link without ROS, `montrac_plc_probe` |
+| `montrac_gz_hardware` | `MontracGazeboSystem` (Gazebo), conveyor simulation without ROS (`RailSimulation`) |
+| `montrac_bringup` | Controllers file (all modes) and launch of the real or mock conveyor |
+| `montrac_gazebo` | Launch of the simulated conveyor, alone or in the twin's world |
+| `montrac_conveyor` | `conveyor_node`: device topics and services, team shuttle supervision |
+
+## Choices
+
+**One GPIO per device, named as on the PLC.** The conveyor has no joint: what the PLC offers is stops, indexers,
+switch requests and binary sensors. Each is a ros2_control GPIO named as in the PLC program and the platform document
+"Automatismes: convoyeurs à navettes" (ST1, PI1, A1, PS1, CP1, CPI1). The PLC register of each interface is a
+parameter of the description (`register`, `right_register`, `left_register`), so the driver holds no address and the
+description says completely how the conveyor is wired (poly §20.2.1). Interfaces:
+
+| Device | Command | States |
+|---|---|---|
+| stop ST1 … ST24 | `release` (1 let pass, 0 stop) | `release` (read back) |
+| indexer PI1, PI2, PI7, PI8 | `engage` (1 engaged) | `engage` (read back) |
+| switch A1, A2, A11, A12 | `direction` (1 right, 0 left, seen from the shuttle) | `right`, `left` (DiD, DiG) |
+| sensor PS*, CP*, CPI* | — | `detected` |
+| `plc` | — | `connected` (1 while the PLC answers) |
+
+A switch has a single `direction` command, so the two request bits of the PLC can never be set together (rule of the
+team document).
+
+**A standard controller.** `gpio_controllers/GpioCommandController` carries every GPIO: commands on
+`/conveyor/gpio_controller/commands`, states on `/conveyor/gpio_controller/gpio_states`. Routing the shuttles is not the
+control law of a device but an application on top (the "conveying sequencer" of the 13/11 meeting): the team
+supervision runs there, in `conveyor_node`, on the states and commands of the controller. The controller keeps only
+the last command message it received, so a single object (`GpioPlc`) publishes the commands, always the whole table.
+
+**The real hardware system holds no logic** (poly §22.3). It writes a stop or indexer register when the command
+differs from the value read back. A switch request is a pulse: it writes 1 in the PLC request register of the
+requested side when the `direction` command changes. While the position feedback does not confirm it, it writes it
+again every `request_repeat_ms`; the PLC program clears the request register itself. The team code did the same,
+every 80 ms. Nothing is written before a controller gives a command.
+
+`read()` and `write()` never block: a thread of `PlcLink` reads all registers with one request every 100 ms and sends
+the writes (poly §22.1.4). `on_activate` fails if the PLC does not answer. `on_deactivate` closes every stop (safe
+state: shuttles wait at the next stop). A lost link sets `plc/connected` to 0 and is retried every second.
+
+The Modbus client is written here (functions 3 and 6 only, tested against a fake PLC) rather than taken from a library
+such as libmodbus, so that nothing has to be installed on the PC that drives the robots.
+
+**The simulation is the conveyor as the PLC sees it.** `RailSimulation` (no ROS, no Gazebo, unit-tested) receives the
+same commands and returns the same states:
+
+- shuttles have no identity and move at constant speed, keeping their distance;
+- a closed stop holds a shuttle, and so does an engaged indexer at its post;
+- a switch takes `switch_time_s` to turn, with both feedbacks at 0 meanwhile;
+- a switch that turns under a shuttle derails it, and so does a converging switch reached from the wrong branch.
+  Derailments are logged as warnings.
+
+The Gazebo system moves the twin's shuttle models with a pose command each cycle. It replaces the twin's kinematic
+shuttle node and its `set_pose` service calls. The Gazebo description adds one joint that nothing uses: the Jazzy
+gz_ros2_control plugin starts its controller_manager only for a model with at least one joint that is not fixed
+(comment in `gazebo/montrac_gazebo.urdf.xacro`).
+
+What comes from the twin and what is new:
+
+| From the twin (unchanged) | New here, and why |
+|---|---|
+| Rail geometry (14 segment files) and calibration | `RailSimulation`: a ros2_control hardware system is a C++ plugin, and the twin's simulation is a Python node outside ros2_control. The routing rules (switch selects the branch, converging switch guards its branch, wrong state makes the shuttle fall) are the twin's, ported. |
+| Rail, frame and shuttle models (meshes), shuttle names | The devices of the real PLC (10 stops, 4 indexers, 18 sensors, switch feedback) in place of the twin's DZI/DA sensors and 4 stoppers |
+| Places of the twin's stoppers and slots | Shuttles without identity or individual commands, as on the real conveyor |
+| The room 315 world (`start_gazebo:=false` spawns the conveyor into it) | |
+
+The rail geometry is the twin's (files copied unchanged, origin in `config/twin_segments/README.md`). The twin numbers
+its switches in travel order. The real names are A11, A12, A1, A2 (twin A1 to A4). That puts P1/P2 in front of the
+HC10 and the short side of the central loop between A12 and A1. The team supervision assumes that short side: ST1
+always open, shuttles held at ST23/ST24 until A1 is set.
+
+Stops and posts are at the twin's stoppers and slots. The CP sensors sit 0.33 m after their switch, where a shuttle has
+left it, because the supervision turns a switch back as soon as CP sees the shuttle. These places, the speed and the
+switch time are assumptions to measure (see the end).
+
+**The team code is kept as it is.** `montrac_logique.py` is copied from the team repository with one line changed (the
+import of the Modbus class): it runs on `GpioPlc`, which has the methods of their `AutomateConvoyeur`. `conveyor_node`
+offers the API of their `montrac_ros_node.py` under the same names; their Tk HMI is not used. Additions:
+
+- the device services of the team document (`aX/set_direction`, `stX/set_release`), plus `piX/set_engage`. They are
+  refused while the supervision drives the conveyor, rather than being overwritten 80 ms later. `set_supervision false`
+  hands the devices over; the shuttles are still tracked;
+- `envoyer_navette` also accepts the stations of the orchestrator: MR1 = post P1 (section `T1_P1`), MR2 = post P2
+  (`T2_P2`);
+- for a post, `envoyer_navette` waits until the shuttle is at the post (its PS sensor), not only in the section. The
+  supervision reports T2_P2 as soon as CP9 sees the shuttle, about 0.6 m before P2.
+
+**No address in the repository.** `plc_host` has no default and is given at launch; the address is on the platform
+wiki.
+
+## Running
+
+Workspace with this repository and the digital twin (`pge.repos`), sourced. Build:
+
+```bash
+colcon build --symlink-install --packages-up-to montrac
+```
+
+System dependencies: `rosdep install --from-paths src --ignore-src -y` from the workspace root (the whole `src`,
+so that rosdep finds the twin's `mfja_3rd_floor_description`, which only exists as source). On the PC that drives the
+robots, without Gazebo: `--packages-up-to montrac_bringup`, after checking that `gpio_controllers` is installed
+(`ros2 pkg prefix gpio_controllers`).
+
+Mock hardware (interfaces, controllers and nodes without the PLC):
+
+```bash
+ros2 launch montrac_bringup montrac.launch.py
+```
+
+Real conveyor:
+
+```bash
+ros2 launch montrac_bringup montrac.launch.py hardware:=real plc_host:=<PLC address>
+```
+
+Gazebo, conveyor alone (rails, three shuttles waiting at ST20, ST23 and ST4: red, blue, green; the view moves onto
+the rails once the window is up):
+
+```bash
+ros2 launch montrac_gazebo montrac_gazebo.launch.py
+```
+
+If the view does not move, right-click `room315_cell_path_right_1` in the entity tree of the Gazebo window and
+choose "Move to".
+
+`shuttles:=2` (or 1) simulates only the first shuttles of the rail file. Until the supervision handles three shuttles
+(see below), use it for demonstrations: with two shuttles, one is sent to MR1 and the other to MR2.
+
+Gazebo, in the twin's world: the twin first, with its own shuttle node off, then the conveyor. Both must use the
+same Gazebo partition (the twin's default changes at every launch):
+
+```bash
+ros2 launch mfja_3rd_floor_bringup room_315_only.launch.py gz_partition:=pge enable_room315_kinematic_shuttles:=false
+ros2 launch montrac_gazebo montrac_gazebo.launch.py start_gazebo:=false gz_partition:=pge
+```
+
+Checks, the same in every mode:
+
+```bash
+ros2 control list_hardware_interfaces -c /conveyor/controller_manager
+ros2 topic echo /conveyor/navettes
+ros2 service call /conveyor/envoyer_navette montrac_interfaces/srv/EnvoyerNavette "{nav_id: '', cible: 'MR1', timeout_s: 60.0}"
+ros2 service call /conveyor/set_supervision std_srvs/srv/SetBool "{data: false}"
+ros2 service call /conveyor/st20/set_release std_srvs/srv/SetBool "{data: true}"
+```
+
+## First tests on the real conveyor
+
+In this order (poly §22.8.2), with the person in charge of the cell:
+
+1. Read only, without ROS: `ros2 run montrac_hardware montrac_plc_probe <PLC address> read 110 64`. Move a shuttle by hand and
+   watch its sensor change (registers 120 to 143).
+2. Mock hardware, then the real conveyor with `supervision:=false`: states only, no command.
+3. One stop with no shuttle near it (`st1/set_release`), then one switch with the track clear (`a1/set_direction`).
+4. The supervision with one shuttle, then more.
+
+## Tests
+
+`colcon test --packages-select montrac_hardware montrac_gz_hardware montrac_conveyor`:
+
+- `montrac_hardware`: Modbus client and link against a fake PLC on the loopback (reads, writes, PLC exception, lost
+  and restored link, grouping of the registers into one request);
+- `montrac_gz_hardware`: conveyor simulation on a test loop (stops, gap between shuttles, switches, derailments,
+  interlock, indexers, sensors), and the rail file as installed (shuttles waiting at the stops, a shuttle sent to P2
+  in front of the HC10, a shuttle at ST1 still on A12);
+- `montrac_conveyor`: `GpioPlc` (names of the supervision, freshness of the states, whole command table) and one cycle
+  of the team supervision on it.
+
+## What the simulation shows about the supervision
+
+The team supervision was run unchanged on the simulated conveyor, with three calls in a row (P1, P2, then P3) and 1
+to 3 shuttles:
+
+- **one shuttle:** it reaches P1, then P2. The third trip, to P3, derailed it at A1. The shuttle is called while
+  it crosses the short side A12–A1: ST1 stays open, so it reaches A1 while A1 is still turning. Tracking also lags: a
+  shuttle that has passed PS20 and A11 is still counted in T0_DROITE until PS23 sees it;
+- **sending one shuttle to MR1, then another to MR2** (the orchestrator's case): works with one or two shuttles; with
+  three, it fails in Gazebo as in the offline runs (MR2 times out, or a shuttle derails at A11);
+- **two or three shuttles, longer runs:** the tracking loses shuttles. A stop opened for one shuttle lets the one following it pass
+  too. Because ST1 is always open, a shuttle can enter a post section that is already occupied (rule 3 checks A1, not
+  the section after it). The supervision then waits or turns a switch under the wrong shuttle.
+
+These come from the supervision rules, not from ros2_control: on the real conveyor they depend on the real distances
+and switch time. To look at with the team before tests with several shuttles. `switch_interlock: true` in the rail file
+makes a switch wait until it is clear, if the PLC program turns out to protect its switches.
+
+## To measure on the real conveyor
+
+Then update `montrac_description/config/montrac_right_rail.yaml`:
+
+- shuttle speed, and the distance between two queued shuttles;
+- time for a switch to turn;
+- whether the PLC program refuses to turn a switch under a shuttle (`switch_interlock`);
+- the places of the stops, posts and sensors, above all CP1 and CP9 after A1 and A11;
+- whether the HC10 reaches P1 and P2 from the taught joints M1 and M2.
+
+## Credits
+
+The PLC program, the register map and the shuttle supervision (`montrac_logique.py`, `EnvoyerNavette.srv`) are the
+work of the PGE team members in charge of the Montrac PLC, repository `5A-SRI-PGE-USINE4-0-2026/montrac` (MIT). The
+rail geometry and calibration come from the digital twin `aip-primeca-occitanie/mfja_3rd_floor_gz` (Apache-2.0).

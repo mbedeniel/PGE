@@ -1,0 +1,129 @@
+# Simulated right Montrac (Staubli side, next to the HC10 arm): rail, devices and shuttles.
+#
+# Read by the Gazebo hardware system (montrac_gz_hardware/MontracGazeboSystem). The real conveyor
+# does not use this file: there, the same devices are read and written on the PLC.
+#
+# Names are those of the real conveyor and of the PLC program (platform document "Automatismes:
+# convoyeurs a navettes", synoptics pages 2 to 6): switches A1, A2, A11, A12, posts P1 to P4,
+# sensors PS (before a switch or at a post), CP (after a switch), CPI (indexing zone), stops ST and
+# indexers PI. Right and left are seen from the shuttle, as in that document: on every switch of
+# this circuit, right is the outer branch (the posts) and left the central loop.
+#
+# Geometry: the segment files in twin_segments/ are copied unchanged from the digital twin
+# (repository aip-primeca-occitanie/mfja_3rd_floor_gz, branch INTERNSHIP-ALI-2026, commit
+# 2321def, mfja_robot_control_config/config/room_315_kinematics/raw_segments, Apache-2.0). Each
+# segment is one-way and runs from its first point to its last one. Correspondence with the twin:
+#   twin switch A1 = real A11, A2 = A12, A3 = A1, A4 = A2; twin branch E (exterior) = right,
+#   I (interior) = left.
+# This puts posts P1 and P2 in front of the HC10 arm, as on the real cell, and the short side of
+# the central loop between A12 and A1, which the team supervision assumes (ST1 always open,
+# shuttles held at ST23/ST24 until A1 is set for them).
+#
+# Positions on a segment are given as s_ratio, from 0 (first point) to 1 (last point). The stops
+# and the posts are at the places of the twin's stoppers and slots. The sensors after the switches
+# (CP) are placed so that a shuttle reaching them has left the switch (0.33 m after it: shuttle
+# body 0.26 m behind its reference point, plus the sensor radius): the supervision turns the switch
+# back as soon as they see the shuttle. Nobody has measured these places on the real conveyor yet:
+# correct them here when they are measured.
+
+# Calibration of the twin (RIGHT_CALIBRATION_DEFAULTS in room_315_rail_defaults.py): the segment
+# points are mapped to the Gazebo world by x' = a x + b y + tx, y' = c x + d y + ty, z' = z + z_offset.
+# Distances (speed, gaps, sensor radii) are then in metres of the world.
+calibration:
+  a: -0.893249246800
+  b: 0.005839516878
+  tx: -26.921427375871
+  c: 0.001889497475
+  d: 1.308619216904
+  ty: 0.666926143808
+  z_offset: 0.0
+
+# To be measured on the real conveyor. speed_mps is the twin's default; min_gap_m is the length of
+# a shuttle (0.36 m) plus 4 cm; body_length_m is the part of a shuttle behind its reference point
+# (shuttle model of the twin); switch_time_s is a guess for unlock, turn and lock.
+# switch_interlock: false, a switch turned under a shuttle derails it (logged as a warning). Nothing
+# says that the PLC program protects its switches, so this is the safe assumption for testing the
+# supervision; true makes a switch wait until it is clear.
+motion:
+  speed_mps: 0.2
+  min_gap_m: 0.40
+  body_length_m: 0.26
+  switch_time_s: 1.0
+  switch_interlock: false
+
+# Segment: csv (relative to this file), then its exit: next segment, or a switch. A diverging switch
+# (A1, A11) chooses the next segment. Through a converging switch (A2, A12), a shuttle passes only if
+# the switch is set to the branch it comes from (position), otherwise it derails. Sections of the
+# supervision in the comments.
+segments:
+  A2_to_A11:        {csv: twin_segments/A14.csv,  switch: A11}                  # T0_DROITE
+  A11_right:        {csv: twin_segments/A1E.csv,  next: A11_to_A12_outer}
+  A11_left:         {csv: twin_segments/A1I.csv,  next: A11_to_A12_inner}
+  A11_to_A12_outer: {csv: twin_segments/A12E.csv, switch: A12, position: right} # T2_P2, T1_P1, T6_OUEST
+  A11_to_A12_inner: {csv: twin_segments/A12I.csv, switch: A12, position: left}  # T0_HAUT
+  A12_right:        {csv: twin_segments/A2E.csv,  next: A12_to_A1}
+  A12_left:         {csv: twin_segments/A2I.csv,  next: A12_to_A1}
+  A12_to_A1:        {csv: twin_segments/A23.csv,  switch: A1}                   # T0_GAUCHE (short)
+  A1_right:         {csv: twin_segments/A3E.csv,  next: A1_to_A2_outer}
+  A1_left:          {csv: twin_segments/A3I.csv,  next: A1_to_A2_inner}
+  A1_to_A2_outer:   {csv: twin_segments/A34E.csv, switch: A2, position: right}  # T3_P3, T4_P4, T8_BAS_D
+  A1_to_A2_inner:   {csv: twin_segments/A34I.csv, switch: A2, position: left}   # T0_BAS
+  A2_right:         {csv: twin_segments/A4E.csv,  next: A2_to_A11}
+  A2_left:          {csv: twin_segments/A4I.csv,  next: A2_to_A11}
+
+# right / left: connector segment of the switch on each side. initial: position at start-up.
+switches:
+  A1:  {type: diverging,  right: A1_right,  left: A1_left,  initial: left}
+  A2:  {type: converging, right: A2_right,  left: A2_left,  initial: left}
+  A11: {type: diverging,  right: A11_right, left: A11_left, initial: left}
+  A12: {type: converging, right: A12_right, left: A12_left, initial: left}
+
+# Presence sensors: active while a shuttle reference point is within radius_m along the rail.
+sensors:
+  PS1:  {segment: A12_to_A1,        s_ratio: 0.7112, radius_m: 0.05}  # T0_GAUCHE, at ST1
+  PS2:  {segment: A1_to_A2_outer,   s_ratio: 0.4475, radius_m: 0.05}  # T3_P3, post P3, at ST2
+  PS3:  {segment: A1_to_A2_outer,   s_ratio: 0.6837, radius_m: 0.05}  # T4_P4, post P4, at ST3
+  PS4:  {segment: A1_to_A2_inner,   s_ratio: 0.9435, radius_m: 0.05}  # T0_BAS, at ST4
+  PS5:  {segment: A1_to_A2_outer,   s_ratio: 0.9641, radius_m: 0.05}  # T8_BAS_D, at ST5
+  PS20: {segment: A2_to_A11,        s_ratio: 0.9379, radius_m: 0.05}  # T0_DROITE, at ST20
+  PS21: {segment: A11_to_A12_outer, s_ratio: 0.4119, radius_m: 0.05}  # T2_P2, post P2, at ST21
+  PS22: {segment: A11_to_A12_outer, s_ratio: 0.6531, radius_m: 0.05}  # T1_P1, post P1, at ST22
+  PS23: {segment: A11_to_A12_inner, s_ratio: 0.9433, radius_m: 0.05}  # T0_HAUT, at ST23
+  PS24: {segment: A11_to_A12_outer, s_ratio: 0.9641, radius_m: 0.05}  # T6_OUEST, at ST24
+  CP1:  {segment: A1_to_A2_outer,   s_ratio: 0.1500, radius_m: 0.05}  # after A1, outer branch
+  CP2:  {segment: A1_to_A2_inner,   s_ratio: 0.2600, radius_m: 0.05}  # after A1, central loop
+  CP9:  {segment: A11_to_A12_outer, s_ratio: 0.1500, radius_m: 0.05}  # after A11, outer branch
+  CP10: {segment: A11_to_A12_inner, s_ratio: 0.2610, radius_m: 0.05}  # after A11, central loop
+  CPI1: {segment: A1_to_A2_outer,   s_ratio: 0.4275, radius_m: 0.05}  # indexing zone of P3
+  CPI2: {segment: A1_to_A2_outer,   s_ratio: 0.6637, radius_m: 0.05}  # indexing zone of P4
+  CPI7: {segment: A11_to_A12_outer, s_ratio: 0.3919, radius_m: 0.05}  # indexing zone of P2
+  CPI8: {segment: A11_to_A12_outer, s_ratio: 0.6331, radius_m: 0.05}  # indexing zone of P1
+
+# Stops: closed (0) by default, as on the PLC; a closed stop holds the shuttle that reaches it.
+stops:
+  ST1:  {segment: A12_to_A1,        s_ratio: 0.7112}
+  ST2:  {segment: A1_to_A2_outer,   s_ratio: 0.4475}
+  ST3:  {segment: A1_to_A2_outer,   s_ratio: 0.6837}
+  ST4:  {segment: A1_to_A2_inner,   s_ratio: 0.9435}
+  ST5:  {segment: A1_to_A2_outer,   s_ratio: 0.9641}
+  ST20: {segment: A2_to_A11,        s_ratio: 0.9379}
+  ST21: {segment: A11_to_A12_outer, s_ratio: 0.4119}
+  ST22: {segment: A11_to_A12_outer, s_ratio: 0.6531}
+  ST23: {segment: A11_to_A12_inner, s_ratio: 0.9433}
+  ST24: {segment: A11_to_A12_outer, s_ratio: 0.9641}
+
+# Indexers of the posts: while engaged, a shuttle within zone_m cannot move.
+indexers:
+  PI1: {segment: A1_to_A2_outer,   s_ratio: 0.4475, zone_m: 0.05}  # P3
+  PI2: {segment: A1_to_A2_outer,   s_ratio: 0.6837, zone_m: 0.05}  # P4
+  PI7: {segment: A11_to_A12_outer, s_ratio: 0.4119, zone_m: 0.05}  # P2
+  PI8: {segment: A11_to_A12_outer, s_ratio: 0.6531, zone_m: 0.05}  # P1
+
+# Shuttles: Gazebo models moved by the simulation, and their place at start-up. The models are
+# those of the twin's world (room315_right_shuttle_1 to 4, kept 10 m under the floor until used).
+# Three shuttles run on the real conveyor. They start waiting at the stops of the central loop
+# (ST20, ST23, ST4), one per section, as the supervision expects to find them.
+shuttles:
+  - {model: room315_right_shuttle_1, segment: A2_to_A11,        s_ratio: 0.9379}
+  - {model: room315_right_shuttle_2, segment: A11_to_A12_inner, s_ratio: 0.9433}
+  - {model: room315_right_shuttle_3, segment: A1_to_A2_inner,   s_ratio: 0.9435}

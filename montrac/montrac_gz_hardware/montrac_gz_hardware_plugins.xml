@@ -1,0 +1,11 @@
+<library path="montrac_gz_hardware">
+  <class
+    name="montrac_gz_hardware/MontracGazeboSystem"
+    type="montrac_gz_hardware::MontracGazeboSystem"
+    base_class_type="gz_ros2_control::GazeboSimSystemInterface">
+    <description>
+      Simulated Montrac in Gazebo, with the GPIOs of the real conveyor: stops, indexers, switches
+      and sensors computed from the rail file, shuttle models moved in the world.
+    </description>
+  </class>
+</library>
