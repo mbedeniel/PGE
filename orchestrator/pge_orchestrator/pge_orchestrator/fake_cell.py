@@ -39,6 +39,11 @@ For the HMI and the tests: the orchestrator runs against it exactly as against t
 Errors to try, at any time: ros2 param set /fake_cell arm_ready false (NOT_READY),
 fail_pick_place true (LOADING_FAILED or UNLOADING_FAILED), fail_shuttle true
 (SHUTTLE_CALL_FAILED or TRANSPORT_FAILED), stage_s 1000.0 (TIMEOUT_LOADING).
+
+No callback waits: a pick and place and a shuttle trip are coroutines that await a future, which
+the timers complete (the arm's stages every 20 ms while a goal runs, the conveyor every 0.1 s).
+The node therefore runs on a SingleThreadedExecutor, as the orchestrator does, and on any
+executor without holding its threads for whole motions.
 """
 
 import json
@@ -49,9 +54,10 @@ import time
 import rclpy
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
-from rclpy.executors import MultiThreadedExecutor
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.signals import SignalHandlerOptions
+from rclpy.task import Future
 from std_msgs.msg import Bool, String
 from std_srvs.srv import SetBool, Trigger
 
@@ -66,6 +72,8 @@ STAGES = (('gripper_start', ''), ('home', ''), ('approach', 'pick'), ('descend',
 # Section a released shuttle goes to; the shuttles wait first at ST20, ST23 and ST4.
 AFTER_RELEASE = {'T1_P1': 'T6_OUEST', 'T2_P2': 'T1_P1', 'T3_P3': 'T4_P4', 'T4_P4': 'T8_BAS_D'}
 START_SECTIONS = ('T0_DROITE', 'T0_HAUT', 'T0_BAS')
+# While a goal runs, the arm is looked at every ARM_POLL_S: end of a stage, cancel request.
+ARM_POLL_S = 0.02
 
 
 class Shuttle:
@@ -108,6 +116,10 @@ class FakeCell(Node):
         self.shuttles = {f'NAV_{i}': Shuttle(f'NAV_{i}', START_SECTIONS[i - 1])
                          for i in range(1, max(1, min(3, count)) + 1)}
         self.busy = False
+        self.group = group
+        self.trips = []         # pending envoyer_navette: [nav, target, deadline, timeout, future]
+        self.goal = None        # running pick and place (dict), driven by self._arm_timer
+        self._arm_timer = None
 
         ActionServer(self, PickPlace, f'/{arm}/pick_place', execute_callback=self._pick_place,
                      goal_callback=self._on_goal, cancel_callback=lambda _: CancelResponse.ACCEPT,
@@ -156,12 +168,39 @@ class FakeCell(Node):
                         shuttle.off_post = False
             states = [s.state() for s in self.shuttles.values()]
             occupied = {s.section for s in self.shuttles.values() if not s.off_post}
+            finished = self._finished_trips()
         self.navettes_pub.publish(String(data=json.dumps({'count': len(states),
                                                           'navettes': states})))
         for section, pub in self.sensor_pubs.items():
             pub.publish(Bool(data=section in occupied))
+        for future, answer in finished:
+            future.set_result(answer)
 
-    def _envoyer(self, request, response):
+    def _finished_trips(self):
+        """Trips that end now (lock held): [(future, (success, message))]."""
+        finished = []
+        now = time.monotonic()
+        for trip in list(self.trips):
+            nav, target, deadline, timeout, future = trip
+            shuttle = self.shuttles[nav]
+            if shuttle.target != target:
+                answer = (False, f'Trajet interrompu : nouvelle cible {shuttle.target}')
+            elif shuttle.section == target:
+                answer = self._arrival(nav, target)
+            elif now > deadline:
+                answer = (False, f'Timeout ({timeout}s) : {nav} n\'a pas atteint {target}')
+            else:
+                continue
+            self.trips.remove(trip)
+            finished.append((future, answer))
+        return finished
+
+    def _arrival(self, nav, target):
+        if self.value('fail_shuttle'):
+            return False, 'simulated failure (fail_shuttle)'
+        return True, f'{nav} arrivee sur {target}'
+
+    async def _envoyer(self, request, response):
         target = STATIONS.get(request.cible.strip(), request.cible.strip())
         timeout = request.timeout_s if request.timeout_s > 0.0 else 30.0
         with self.lock:
@@ -178,26 +217,20 @@ class FakeCell(Node):
                                     'still tracks it there (it would count it twice)')
                 return response
             shuttle.target = target
-            shuttle.remaining = 0.0 if shuttle.section == target else self.value('trip_s')
-        end = time.monotonic() + timeout
-        while time.monotonic() < end and rclpy.ok():
-            with self.lock:
-                if shuttle.target != target:
-                    response.success = False
-                    response.message = f'Trajet interrompu : nouvelle cible {shuttle.target}'
-                    return response
-                arrived = shuttle.section == target
-            if arrived:
-                if self.value('fail_shuttle'):
-                    response.success = False
-                    response.message = 'simulated failure (fail_shuttle)'
-                else:
-                    response.success = True
-                    response.message = f'{nav} arrivee sur {target}'
-                return response
-            time.sleep(0.05)
-        response.success = False
-        response.message = f'Timeout ({timeout}s) : {nav} n\'a pas atteint {target}'
+            # A trip still pending for this shuttle ends now: its target changed.
+            finished = self._finished_trips()
+            arrived = None
+            if shuttle.section == target:
+                shuttle.remaining = 0.0
+                response.success, response.message = self._arrival(nav, target)
+            else:
+                shuttle.remaining = self.value('trip_s')
+                arrived = Future()
+                self.trips.append([nav, target, time.monotonic() + timeout, timeout, arrived])
+        for future, answer in finished:
+            future.set_result(answer)
+        if arrived is not None:
+            response.success, response.message = await arrived
         return response
 
     def _liberer(self, msg):
@@ -242,7 +275,7 @@ class FakeCell(Node):
     def _on_goal(self, goal):
         return GoalResponse.REJECT if self.busy else GoalResponse.ACCEPT
 
-    def _pick_place(self, goal_handle):
+    async def _pick_place(self, goal_handle):
         pick, place = goal_handle.request.pick_station, goal_handle.request.place_station
         result = PickPlace.Result()
         if pick not in self.places or place not in self.places or pick == place:
@@ -251,26 +284,61 @@ class FakeCell(Node):
             return result
         self.busy = True
         try:
-            for stage, where in STAGES:
-                end = time.monotonic() + self.value('stage_s')
-                while time.monotonic() < end:
-                    if goal_handle.is_cancel_requested:
-                        goal_handle.canceled()
-                        result.message = 'cancelled: the motion in progress was stopped.'
-                        return result
-                    time.sleep(0.02)
-                if stage == 'release' and self.value('fail_pick_place'):
-                    goal_handle.abort()
-                    result.message = 'simulated failure (fail_pick_place).'
-                    return result
-                goal_handle.publish_feedback(PickPlace.Feedback(
-                    stage=stage, place={'pick': pick, 'place': place}.get(where, '')))
-            goal_handle.succeed()
-            result.success = True
-            result.message = f'cube taken at {pick} and put at {place}; the arm is home.'
+            done = Future()
+            with self.lock:
+                self.goal = {'handle': goal_handle, 'pick': pick, 'place': place, 'stage': 0,
+                             'end': time.monotonic() + self.value('stage_s'), 'done': done}
+                if self._arm_timer is not None:
+                    self.destroy_timer(self._arm_timer)
+                self._arm_timer = self.create_timer(ARM_POLL_S, self._arm_step,
+                                                    callback_group=self.group)
+            if self.executor is not None:
+                self.executor.wake()  # the new timer joins the wait set at once
+            outcome = await done
+            if outcome == 'canceled':
+                goal_handle.canceled()
+                result.message = 'cancelled: the motion in progress was stopped.'
+            elif outcome == 'aborted':
+                goal_handle.abort()
+                result.message = 'simulated failure (fail_pick_place).'
+            else:
+                goal_handle.succeed()
+                result.success = True
+                result.message = f'cube taken at {pick} and put at {place}; the arm is home.'
             return result
         finally:
             self.busy = False
+
+    def _arm_step(self):
+        """Timer of a running goal: cancel request, end of the current stage."""
+        with self.lock:
+            goal = self.goal
+            if goal is None:
+                return
+            handle = goal['handle']
+            outcome = None
+            feedback = None
+            if handle.is_cancel_requested:
+                outcome = 'canceled'
+            elif time.monotonic() >= goal['end']:
+                stage, where = STAGES[goal['stage']]
+                if stage == 'release' and self.value('fail_pick_place'):
+                    outcome = 'aborted'
+                else:
+                    feedback = PickPlace.Feedback(
+                        stage=stage, place={'pick': goal['pick'],
+                                            'place': goal['place']}.get(where, ''))
+                    goal['stage'] += 1
+                    goal['end'] = time.monotonic() + self.value('stage_s')
+                    if goal['stage'] == len(STAGES):
+                        outcome = 'succeeded'
+            if outcome is not None:
+                self.goal = None
+                self._arm_timer.cancel()
+        if feedback is not None:
+            handle.publish_feedback(feedback)
+        if outcome is not None:
+            goal['done'].set_result(outcome)
 
 
 def _interrupt(signum, frame):
@@ -282,7 +350,7 @@ def main(args=None):
     signal.signal(signal.SIGINT, _interrupt)
     signal.signal(signal.SIGTERM, _interrupt)
     node = FakeCell()
-    executor = MultiThreadedExecutor()
+    executor = SingleThreadedExecutor()
     executor.add_node(node)
     try:
         while rclpy.ok():

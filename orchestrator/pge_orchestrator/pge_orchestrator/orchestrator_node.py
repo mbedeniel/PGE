@@ -51,7 +51,7 @@ from action_msgs.msg import GoalStatus
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.callback_groups import ReentrantCallbackGroup
-from rclpy.executors import MultiThreadedExecutor
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.signals import SignalHandlerOptions
@@ -533,7 +533,12 @@ def main(args=None):
     signal.signal(signal.SIGINT, _interrupt)
     signal.signal(signal.SIGTERM, _interrupt)
     node = Orchestrator()
-    executor = MultiThreadedExecutor()
+    # Single-threaded: every callback is short (the state machine and the safety monitor run in
+    # threads of their own, and START only waits for the machine to take it). A
+    # MultiThreadedExecutor stalled the whole process for seconds at a time (arm feedback up to
+    # 7 s late, the safety monitor's view of the cell with it), measured with stall_probe on
+    # 10/12/2026; on a SingleThreadedExecutor the delays stayed below 10 ms.
+    executor = SingleThreadedExecutor()
     executor.add_node(node)
     threads = [threading.Thread(target=node.machine.run, name='state_machine', daemon=True),
                threading.Thread(target=node.machine.safety_monitor, name='safety_monitor',

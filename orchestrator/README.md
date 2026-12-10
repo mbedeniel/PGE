@@ -122,7 +122,14 @@ colcon build --symlink-install --packages-up-to pge_orchestrator mfja_yaskawa_pi
 **Without hardware, for the HMI:** the fake cell offers the interfaces of the arm and of the conveyor (same names,
 same types); a pick and place takes about 2 s and a shuttle trip 1 s. A released shuttle leaves its post after
 `leave_s` (0.5 s) and the tracking places it in the next section `next_sensor_s` (0.5 s) later, as the supervision
-does at the next sensor.
+does at the next sensor. No callback of the fake cell waits: a pick and place and a shuttle trip await a future that
+its timers complete, so it runs on a single-threaded executor.
+
+The orchestrator node runs on a single-threaded executor too (since 0.3.1): its callbacks are short, the state
+machine and the safety monitor have threads of their own. With a `MultiThreadedExecutor` (one thread per CPU) the
+whole process stalled for seconds at a time: arm feedback up to 7 s late, shuttle trips seconds longer, and the safety
+monitor seeing the cell that late (measured with the fake cell, 10/12/2026: 4 to 12 stalls of more than 2 s in two
+minutes; single-threaded: none, callbacks within 10 ms, 44 cycles of 2.7 s).
 
 ```bash
 ros2 launch pge_orchestrator orchestrator.launch.py fake_cell:=true

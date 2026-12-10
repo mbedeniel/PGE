@@ -19,7 +19,7 @@ import time
 
 import pytest
 import rclpy
-from rclpy.executors import MultiThreadedExecutor
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_srvs.srv import Trigger
@@ -49,14 +49,19 @@ class Cell:
         self.clients = {name: self.hmi.create_client(kind, f'/orchestrator/{name}')
                         for name, kind in (('start', StartCycle), ('stop', Trigger),
                                            ('reset', Trigger))}
-        self.executor = MultiThreadedExecutor(num_threads=8)
-        for node in (self.fake, self.orchestrator, self.hmi):
+        # As in use: the fake cell and the orchestrator each on the single-threaded executor of
+        # its main, spun by a thread of its own.
+        self.fake_executor = SingleThreadedExecutor()
+        self.fake_executor.add_node(self.fake)
+        self.executor = SingleThreadedExecutor()
+        for node in (self.orchestrator, self.hmi):
             self.executor.add_node(node)
         machine = self.orchestrator.machine
-        self.threads = [threading.Thread(target=self.executor.spin, daemon=True),
-                        threading.Thread(target=machine.run, daemon=True),
-                        threading.Thread(target=machine.safety_monitor, daemon=True)]
-        for thread in self.threads:
+        self.machine_threads = [threading.Thread(target=machine.run, daemon=True),
+                                threading.Thread(target=machine.safety_monitor, daemon=True)]
+        self.spin_threads = [threading.Thread(target=self.executor.spin, daemon=True),
+                             threading.Thread(target=self.fake_executor.spin, daemon=True)]
+        for thread in self.spin_threads + self.machine_threads:
             thread.start()
         self.wait(lambda: self.last is not None, 'first state')
 
@@ -67,9 +72,10 @@ class Cell:
 
     def close(self):
         self.orchestrator.machine.shutdown()
-        for thread in self.threads[1:]:
+        for thread in self.machine_threads:
             thread.join(5.0)
         self.executor.shutdown()
+        self.fake_executor.shutdown()
         for node in (self.fake, self.orchestrator, self.hmi):
             node.destroy_node()
         rclpy.shutdown()
