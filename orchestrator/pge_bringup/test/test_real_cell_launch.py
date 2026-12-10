@@ -23,7 +23,7 @@ from launch import LaunchContext
 from launch.actions import DeclareLaunchArgument
 from launch.actions import IncludeLaunchDescription
 from launch.actions import RegisterEventHandler
-from launch.utilities import perform_substitutions
+from launch.utilities import normalize_to_list_of_substitutions, perform_substitutions
 from launch_ros.actions import Node
 import pytest
 
@@ -94,8 +94,12 @@ def test_faulty_sensors_reach_the_montrac_launch():
     actions = _setup(plc_host='plc.example', faulty_sensors='PS22,CPI8')
     include = next(a for a in actions if isinstance(a, IncludeLaunchDescription))
     context = LaunchContext()
-    arguments = {perform_substitutions(context, name): perform_substitutions(context, value)
-                 for name, value in include.launch_arguments}
+
+    def text(value):
+        # A launch argument is given as text or as substitutions.
+        return perform_substitutions(context, normalize_to_list_of_substitutions(value))
+
+    arguments = {text(name): text(value) for name, value in include.launch_arguments}
     assert arguments['faulty_sensors'] == 'PS22,CPI8'
 
 
