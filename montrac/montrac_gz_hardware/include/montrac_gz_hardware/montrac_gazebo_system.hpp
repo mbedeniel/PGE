@@ -46,7 +46,8 @@ using CallbackReturn = rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface
  * switch positions; write() gives it the commands and moves the shuttle models of the world to
  * the simulated places. The simulation is not advanced in write(): gz_ros2_control calls write()
  * at every Gazebo step (1 ms), each time with the time since the last controller update, so
- * adding up those periods made the shuttles about ten times too fast (step 1 ms, update 50 Hz).
+ * adding up those periods made the shuttles about ten times too fast (step 1 ms, update 50 Hz
+ * at the time).
  *
  * GPIOs, recognised by their interfaces:
  *   stop      command and state "release"   (1 let pass, 0 stop)

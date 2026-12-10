@@ -6,9 +6,14 @@
 # and switches on <ns>/gpio_controller/commands and publishes every state on
 # <ns>/gpio_controller/gpio_states (control_msgs/msg/DynamicInterfaceGroupValues). How the shuttles
 # are routed is not decided here: the shuttle supervision (montrac_conveyor) sends the commands.
+#
+# Update rate: 20 Hz. The PLC is read every 100 ms (montrac_hardware), so each reading is seen at
+# least once; Gazebo advances the conveyor at this rate (1 cm per update at 0.2 m/s). Every update
+# publishes the states, and conveyor_node, in Python, handles each message: at 50 Hz it used 93 % of
+# a core on the robot PC (10/12/2026) for values that change only every 100 ms.
 /**/controller_manager:
   ros__parameters:
-    update_rate: 50  # Hz; the PLC is read every 100 ms (montrac_hardware), Gazebo steps at this rate
+    update_rate: 20  # Hz
 
     gpio_controller:
       type: gpio_controllers/GpioCommandController

@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>mfja_yaskawa_pick_place</name>
-  <version>0.4.0</version>
+  <version>0.5.0</version>
   <description>
     Montrac cycle of the right Yaskawa HC10: the cube handed over by the operator goes to a table
     spot, to a Montrac station and back to a table spot, at places taught on the real cell; and

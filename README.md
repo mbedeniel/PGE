@@ -72,13 +72,26 @@ rosdep check --from-paths src --ignore-src
 colcon build --symlink-install --packages-up-to mfja_yaskawa_bringup mfja_yaskawa_pick_place pge_bringup --cmake-args -DBUILD_TESTING=OFF
 ```
 
-`rosdep check` only reports missing system packages. Those of `mfja_yaskawa_gazebo` (Gazebo, `ros_gz_*`) can be
-missing: that package is not built on this PC. MoveIt messages can be reported missing too: on this PC MoveIt
-comes from the PC's own workspace, and the Montrac cycle runs in the MoveIt terminal (Yaskawa README,
-"Montrac cycle on the right arm"), as does the launch of the whole real cell (`pge_bringup`, orchestrator README).
-The conveyor also needs `gpio_controllers`: `ros2 pkg prefix gpio_controllers` says whether it is installed (apt
-package `ros-jazzy-gpio-controllers`; installing it on that PC is for the platform manager to decide). Every other
-terminal used with the robots starts with:
+`rosdep check` only reports missing system packages. Those of `mfja_yaskawa_gazebo` and `montrac_gazebo` (Gazebo,
+`ros_gz_*`, the digital twin) can be missing: these packages are not built on this PC (`pge_bringup` brings
+`montrac_bringup`, not the `montrac` metapackage). MoveIt messages can be reported missing too: on this PC MoveIt
+comes from the PC's own workspace, and the Montrac cycle runs in the MoveIt terminal (Yaskawa README, "Montrac cycle
+on the right arm"), as does the launch of the whole real cell (`pge_bringup`, orchestrator README).
+
+The conveyor needs `gpio_controllers`, a package of ros2_controllers (`ros2 pkg prefix gpio_controllers` says whether
+it is installed). On this PC (10/12/2026) it was not, and the version apt offered (4.43.1) was newer than the installed
+ros2_controllers (4.42.1): installing it alone would mix two releases, and updating every ROS package would change
+what the PC's other workspace was built against. It is therefore built in this workspace, from the source of the
+installed version, before the `colcon build` above; nothing outside the workspace changes:
+
+```bash
+ros2 pkg xml joint_trajectory_controller --tag version    # installed version of ros2_controllers: 4.42.1
+git clone --depth 1 --branch 4.42.1 https://github.com/ros-controls/ros2_controllers.git /tmp/ros2_controllers
+cp -r /tmp/ros2_controllers/gpio_controllers src/
+```
+
+Only that package is copied: with the whole repository in `src`, colcon would also rebuild the arm's trajectory
+controller. Every other terminal used with the robots starts with:
 
 ```bash
 ~/pge_ws/src/PGE/pge_shell.sh

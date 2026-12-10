@@ -28,7 +28,7 @@ using montrac_gz_hardware::RailSimulation;
 namespace
 {
 
-constexpr double kStep = 0.02;   // controller period of the Gazebo system (50 Hz)
+constexpr double kStep = 0.05;   // controller period of the Gazebo system (20 Hz)
 
 RailSimulation right_rail()
 {

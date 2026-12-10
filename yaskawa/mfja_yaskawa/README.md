@@ -406,7 +406,9 @@ ros2 run mfja_yaskawa_pick_place pick_place --table YR1 --montrac MR2 --back YR3
 The places are named in `config/montrac_cycle.yaml` (`YR1`, `YR2`, ... on the table, `MR1`, `MR2` at the Montrac),
 so the start and end of the cube are chosen at launch, and a new place is a new line of the file. The names are those
 of the orchestrator and of the Montrac: `YR<n>` = table spot n of the Yaskawa Right, `MR<n>` = station n of the Montrac
-Right, at post P<n> of the conveyor (the places were called T1-T3 and M1-M2 until 9/12/2026, with the same taught values). The shuttle
+Right, at post P<n> of the conveyor (the places were called T1-T3 and M1-M2 until 9/12/2026, with the same taught
+values). Post P2 is the one closer to the arm, P1 the next one: M1, taught at the closer post, is MR2, and M2 is MR1
+(exchanged on 10/12/2026, once the Montrac had stopped a shuttle at each post). The shuttle
 is assumed to be stopped at the station: **the program does not check it**, the operator does. With
 `--skip-handover` the cube is already on `--table` and phase 1 only brings the arm home. This replaces the
 pick and place between two table stations ported from the team's Gazebo program (commit `45b131e`), whose cube
@@ -437,12 +439,12 @@ Choices, and why:
   and a straight line then crosses the wrist singularity (joints 4 and 6 aligned), where MoveIt's inverse
   kinematics stops and joints 4 and 6 would have to turn fast (seen with mock hardware on 7/12/2026). The
   vertical lines near a place cross joint 5 = 0 without moving joints 4 and 6.
-- **The cube is carried through home.** The direct joint motion between a table spot and a Montrac station
-  passes over the other station: with mock hardware (8/12/2026) MoveIt found the path, then its final check
-  found a finger touching the block of station MR2 on the way to MR1 (`ValidateSolution`, contact between
-  `mors_link1` and `ergots2_link`). Through home, the arm reaches each station from above: for every taught
-  place, the gripper and the cube stay at least 79 mm from the station blocks and the rail and 103 mm above
-  the table (computed on the planning model). When MoveIt refuses a plan, its terminal says why.
+- **The cube is carried through home.** The direct joint motion between a table spot and a Montrac station passes
+  over the other station: with mock hardware (8/12/2026) MoveIt found the path, then its final check found a finger
+  touching the block of the farther station on the way to the closer one (`ValidateSolution`, contact between
+  `mors_link1` and `ergots2_link`). Through home, the arm reaches each station from above: for every taught place,
+  the gripper and the cube stay at least 79 mm from the station blocks and the rail and 103 mm above the table
+  (computed on the planning model). When MoveIt refuses a plan, its terminal says why.
 - **Speed.** `speed_scaling` is 0.05 (5 % of the joint velocity and acceleration limits). At 0.10 the safety unit of
   the robot controller stopped the real arm twice on the motion from above YR1 to home (pendant: "SPEED LIMIT
   (FUNCTIONAL SAFETY)", drives off, `arm_controller` aborted): several joints turn together with the arm

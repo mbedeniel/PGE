@@ -28,7 +28,9 @@ Shuttles (team supervision, montrac_logique.py, same API as their montrac_ros_no
                                            cible also accepts the stations MR1 (post P1) and MR2
                                            (post P2); for a post, success once the shuttle stands
                                            at it (presence sensor of the post), not only when it
-                                           enters the section
+                                           enters the section;
+                                           timeout_s 0: call_timeout_s (120 s; the team's node:
+                                           30 s, less than two loops of the real conveyor)
   cmd/appel_navette      std_msgs/String  "T3_P3" or {"cible": "T3_P3", "nav_id": "NAV_1"}
   cmd/liberer_navette    std_msgs/String  "NAV_1": the shuttle goes back to the central loop
   troncons, navettes     std_msgs/String  JSON state of the sections and of the shuttles
@@ -46,9 +48,12 @@ gpio_controller/commands: the controller keeps only the last message, so two pub
 cancel each other's commands.
 
 The supervision follows each shuttle by the sensors it passes. It must see every sensor change:
-the GPIO states are therefore subscribed with a deep queue (states_queue_depth, 10 s at 50 Hz),
+the GPIO states are therefore subscribed with a deep queue (states_queue_depth, 10 s at 20 Hz),
 and GpioPlc hands the changes to the supervision in order (see gpio_plc.py), so that a pause of
 the computer does not make it miss a shuttle and count it twice.
+
+Each change of the supervision's view of a shuttle (section, sensor, target, decision) is logged
+(log_decisions, see shuttle_log.py): the log alone tells why a call failed.
 
 A switch keeps its position while a shuttle may be on it (switch_clear_s after a shuttle passed
 one of its stops open, see gpio_plc.py): a request for it, from the supervision or by hand, is
@@ -61,6 +66,7 @@ import time
 from control_msgs.msg import DynamicInterfaceGroupValues
 from control_msgs.msg import InterfaceValue
 import rclpy
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import ExternalShutdownException
 from rclpy.executors import MultiThreadedExecutor
@@ -71,6 +77,7 @@ from std_srvs.srv import SetBool
 from std_srvs.srv import Trigger
 
 from montrac_conveyor import devices
+from montrac_conveyor import shuttle_log
 from montrac_conveyor.gpio_plc import as_bit
 from montrac_conveyor.gpio_plc import GpioPlc
 from montrac_conveyor.montrac_logique import SupervisionMontrac
@@ -87,11 +94,18 @@ class ConveyorNode(Node):
         state_period = self.declare_parameter('state_period', 0.1).value
         republish_period = self.declare_parameter('republish_period', 0.5).value
         link_timeout = self.declare_parameter('link_timeout', 1.0).value
-        # GPIO state messages kept while the node is busy: 500 = 10 s at 50 Hz (see the header).
-        states_queue_depth = self.declare_parameter('states_queue_depth', 500).value
+        # GPIO state messages kept while the node is busy: 200 = 10 s at 20 Hz (see the header).
+        states_queue_depth = self.declare_parameter('states_queue_depth', 200).value
         # Time a switch keeps its position after a shuttle could pass one of its stops open.
         switch_clear_s = self.declare_parameter('switch_clear_s', 4.0).value
+        # Wait of envoyer_navette when the request gives none (timeout_s 0). A call can need two
+        # loops of the central loop (one more when the shuttle just passed the switch), about
+        # 25 s each on the real conveyor.
+        self._call_timeout_s = self.declare_parameter('call_timeout_s', 120.0).value
+        self._log_decisions = self.declare_parameter('log_decisions', True).value
         self._group = ReentrantCallbackGroup()
+        # The state timer never runs twice at once (it keeps what it last logged).
+        self._timer_group = MutuallyExclusiveCallbackGroup()
 
         self._commands = self.create_publisher(
             DynamicInterfaceGroupValues, f'{controller}/commands', 10)
@@ -141,11 +155,12 @@ class ConveyorNode(Node):
         self.create_service(EnvoyerNavette, 'envoyer_navette', self._envoyer_navette,
                             callback_group=self._group)
 
-        self.create_timer(state_period, self._publish_states, callback_group=self._group)
+        self.create_timer(state_period, self._publish_states, callback_group=self._timer_group)
         # The controller keeps the last message; sending it again serves a controller restarted.
         self.create_timer(republish_period, self.plc.republish, callback_group=self._group)
         self._was_connected = None
         self._dropped = 0
+        self._logged = {}
         self.get_logger().info(
             f'Conveyor interfaces on {self.get_namespace()}, controller {controller}, '
             f'supervision {"driving" if supervision else "tracking only"}.')
@@ -259,6 +274,10 @@ class ConveyorNode(Node):
              'decision': nav.decision_txt}
             for nav in navettes.values()]
         self._navettes.publish(String(data=json.dumps({'count': len(etat), 'navettes': etat})))
+        if self._log_decisions:
+            self._logged, lines = shuttle_log.changes(self._logged, etat)
+            for line in lines:
+                self.get_logger().info(line)
 
     def _on_appel(self, msg):
         contenu = msg.data.strip()
@@ -286,7 +305,7 @@ class ConveyorNode(Node):
         # the post: wait for its presence sensor as well.
         post_sensor = devices.POST_SENSORS.get(cible)
         nav_demande = request.nav_id.strip() if request.nav_id else None
-        timeout_s = float(request.timeout_s) if request.timeout_s > 0.0 else 30.0
+        timeout_s = float(request.timeout_s) if request.timeout_s > 0.0 else self._call_timeout_s
 
         ok, nav_id, info = self.supervision.appeler_navette(cible=cible, nav_id=nav_demande)
         response.nav_id_utilise = nav_id

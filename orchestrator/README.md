@@ -266,8 +266,10 @@ points. The agent keeps running in terminal 1.
 
 Before START on the real cell: the platform manager has agreed, the teach pendant is in hand with its emergency stop,
 the key is on REMOTE, the robot group is selected on the pendant (gripper), nobody is in the arm's reach, one shuttle is
-on the right Montrac and the cube is on the source spot. Before the first cycle, check that the HC10 reaches the
-shuttle at P1 and P2 from the taught MR1 and MR2, and keep the speed scaling at 0.05. A terminal with another
+on the right Montrac and the cube is on the source spot. Before the first cycle, check that the HC10 reaches the shuttle
+at P1 and P2 from the taught MR1 and MR2, and keep the speed scaling at 0.05. On 10/12/2026 the two sensors of post P1
+(MR1) did not see the shuttle, so the supervision cannot follow a shuttle through P1 and counts it twice after it (see
+[`montrac/`](../montrac/README.md)): the cycle on the real conveyor waits for their repair. A terminal with another
 `ROS_DOMAIN_ID` (left from a rehearsal) does not see MotoROS2: the launch warns about it.
 
 **Rehearsal** on a computer that is not connected to the robots (or with another `ROS_DOMAIN_ID`, since the mock arm has

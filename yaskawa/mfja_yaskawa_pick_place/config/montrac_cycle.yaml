@@ -36,7 +36,8 @@ poses:
 places:
   # Names shared with the orchestrator (pge_orchestrator) and the Montrac (montrac_conveyor):
   # YR<n> = table spot n of the Yaskawa Right, MR<n> = station n of the Montrac Right (post P<n>
-  # of the conveyor). Renamed on 9/12/2026 from T1-T3 and M1-M2, same taught values.
+  # of the conveyor). Renamed on 9/12/2026 from T1-T3 and M1-M2, same taught values; M1 is MR2 and
+  # M2 is MR1 since 10/12/2026 (below).
   # Table spots (TCP in base_link, cube centre in the planning scene).
   # YR1: TCP (+0.626, -0.172, +0.043)
   YR1: {kind: table, taught: true, joints_rad: [-0.00444, 0.72285, 1.00361, -3.02699, 0.25489, -0.11558]}
@@ -46,11 +47,14 @@ places:
   YR3: {kind: table, taught: true, joints_rad: [0.27093, 0.72059, 0.89076, -2.82064, 0.16319, -0.59830]}
   # Montrac stations; the arm assumes the shuttle is stopped at the station: the command-line program
   # does not check it, the orchestrator calls the shuttle there first.
-  # MR1 (post P1) is the station closer to the arm.
-  # MR1: TCP (-0.546, +0.295, +0.637)
-  MR1: {kind: montrac, taught: true, joints_rad: [2.91507, 0.14301, 1.61295, -3.13334, 1.46600, 0.17717]}
-  # MR2: TCP (-0.542, +0.703, +0.637)
-  MR2: {kind: montrac, taught: true, joints_rad: [2.41364, 0.55889, 2.22811, -3.13204, 1.65565, 0.68212]}
+  # On the real cell post P2 is the one closer to the arm, the first one after A11 on the shuttle's
+  # way, and P1 comes next (seen on 10/12/2026, when the Montrac stopped a shuttle at each). The
+  # place taught as M1 (closer to the arm) is therefore MR2, and M2 is MR1: exchanged on 10/12/2026,
+  # same taught values, so that the arm and the Montrac go to the same post for each name.
+  # MR1 (post P1): TCP (-0.542, +0.703, +0.637)
+  MR1: {kind: montrac, taught: true, joints_rad: [2.41364, 0.55889, 2.22811, -3.13204, 1.65565, 0.68212]}
+  # MR2 (post P2, closer to the arm): TCP (-0.546, +0.295, +0.637)
+  MR2: {kind: montrac, taught: true, joints_rad: [2.91507, 0.14301, 1.61295, -3.13334, 1.46600, 0.17717]}
 
 # Vertical distance between a place and the pose the arm comes from and leaves to.
 approach_height_m: 0.085

@@ -96,13 +96,13 @@ gz_ros2_control plugin starts its controller_manager only for a model with at le
 (comment in `gazebo/montrac_gazebo.urdf.xacro`).
 
 **The shuttles run at their speed in Gazebo (`montrac_gz_hardware` 0.2.0).** gz_ros2_control calls `write()` at every
-Gazebo step (1 ms), each time with the time since the last controller update, and `read()` and the controllers every
-20 ms (50 Hz). Version 0.1.0 advanced the conveyor in `write()` by that time: 1 + 2 + ... + 20 ms for 20 ms of
-simulated time, so the shuttles ran 10.5 times too fast (2.1 m/s instead of 0.2), a switch turned in 0.1 s and a
-sensor stayed on about 50 ms. The conveyor now advances in `read()`, once per update, by the controller period;
-`write()` gives the commands and moves the shuttle models (the world can only be changed before the physics step).
-Seen on 10/12/2026: a shuttle reached MR1 1.7 s after the call. In a Gazebo run of the orchestrator's cycle without
-window (fake arm), the shuttle's loop from MR1 back to MR1 took 3.5 s with 0.1.0 and 35 s with 0.2.0.
+Gazebo step (1 ms), each time with the time since the last controller update, and `read()` and the controllers every 20
+ms (50 Hz, the rate at the time). Version 0.1.0 advanced the conveyor in `write()` by that time: 1 + 2 + ... + 20 ms for
+20 ms of simulated time, so the shuttles ran 10.5 times too fast (2.1 m/s instead of 0.2), a switch turned in 0.1 s and
+a sensor stayed on about 50 ms. The conveyor now advances in `read()`, once per update, by the controller period;
+`write()` gives the commands and moves the shuttle models (the world can only be changed before the physics step). Seen
+on 10/12/2026: a shuttle reached MR1 1.7 s after the call. In a Gazebo run of the orchestrator's cycle without window
+(fake arm), the shuttle's loop from MR1 back to MR1 took 3.5 s with 0.1.0 and 35 s with 0.2.0.
 
 What comes from the twin and what is new:
 
@@ -130,14 +130,21 @@ offers the API of their `montrac_ros_node.py` under the same names; their Tk HMI
   refused while the supervision drives the conveyor, rather than being overwritten 80 ms later. `set_supervision false`
   hands the devices over; the shuttles are still tracked;
 - `envoyer_navette` also accepts the stations of the orchestrator: MR1 = post P1 (section `T1_P1`), MR2 = post P2
-  (`T2_P2`);
+  (`T2_P2`). On the real cell P2 is the post closer to the HC10, the first one after A11; P1 comes next;
+- `envoyer_navette` without a timeout (0) waits `call_timeout_s`, 120 s (the team's node: 30 s). A call can take two
+  loops of the central loop, one more when the shuttle has just passed the switch, about 25 s each on the real
+  conveyor;
 - for a post, `envoyer_navette` waits until the shuttle is at the post (its PS sensor), not only in the section. The
   supervision reports T2_P2 as soon as CP9 sees the shuttle, about 0.6 m before P2;
 - `reset_tracking` (`std_srvs/srv/Trigger`) forgets the tracked shuttles; each one is found again at the next sensor
   it reaches (all stops are closed while none is tracked, so it stops there). For a shuttle counted twice, or after
   shuttles were moved by hand;
 - a switch does not turn while a shuttle may be on it (below): a request for it, from the supervision or by hand, is
-  applied once it is clear (`switch_clear_s`, 4 s), and the node logs it.
+  applied once it is clear (`switch_clear_s`, 4 s), and the node logs it;
+- each change of the supervision's view of a shuttle is logged: section, sensor, target and decision, for instance
+  `NAV_1 in T0_DROITE (PS20), target T2_P2: STOP ST20 : ATTENTE A11->D` (`log_decisions`, `shuttle_log.py`). On the
+  real conveyor the reason of a failed call was only found by recording the `navettes` topic by hand; the log now
+  tells it. Countdowns in a decision do not make new lines, so a run of several minutes gives a few dozen.
 
 **No sensor change is lost.** The supervision follows a shuttle from section to section by the sensors it passes
 (each stays on about 0.5 s at 0.2 m/s) and reads them every 80 ms. On 10/12/2026, in Gazebo with MoveIt and RViz on a
@@ -150,9 +157,9 @@ the same. Reproduced offline (the team supervision on the rail simulation, with 
 
 - `GpioPlc` records every change of the sensors and hands them to the supervision one per read, oldest first: after a
   pause the supervision replays what it missed, in order (`gpio_plc.py`);
-- `conveyor_node` subscribes to the GPIO states with a queue of 500 messages, 10 s at 50 Hz (`states_queue_depth`;
-  with the default 10, 0.2 s, a pause of the whole node still lost the changes). If the supervision ever falls further
-  behind, the oldest changes are dropped and the node logs an error.
+- `conveyor_node` subscribes to the GPIO states with a queue of 10 s of messages (`states_queue_depth`: 200 at 20 Hz,
+  500 when the rate was 50 Hz; with the default of 10 messages, a pause of the whole node still lost the changes). If
+  the supervision ever falls further behind, the oldest changes are dropped and the node logs an error.
 
 Offline, with 30 to 40 pauses of 1 to 3 s in 12 minutes, the tracking failed in 6 runs out of 6 before the fix and
 stayed right in 6 out of 6 after it; with the queue of 10 instead of 500, it still failed in 5 out of 6. With the
@@ -178,6 +185,13 @@ This also protects the real conveyor, whatever the PLC program does.
 **No address in the repository.** `plc_host` has no default and is given at launch; the address is on the platform
 wiki.
 
+**Controller manager at 20 Hz (`montrac_bringup` 0.2.0).** Every update publishes the states of the 37 GPIOs, and
+`conveyor_node`, in Python, handles each message. At 50 Hz, on the robot PC (a virtual machine without real-time
+scheduling), the node used 93 % of a core on 10/12/2026: 84 % in the thread of the ROS executor, about 1 % in each
+callback; the supervision logic alone costs about 1 % (measured without ROS). The PLC is read every 100 ms, so 50 Hz
+only repeated the same values; at 20 Hz each reading is still seen at least once, and Gazebo advances the conveyor by
+1 cm per update at 0.2 m/s. The same file serves every mode.
+
 ## Running
 
 Workspace with this repository and the digital twin (`pge.repos`), sourced. Build:
@@ -189,7 +203,8 @@ colcon build --symlink-install --packages-up-to montrac
 System dependencies: `rosdep install --from-paths src --ignore-src -y` from the workspace root (the whole `src`,
 so that rosdep finds the twin's `mfja_3rd_floor_description`, which only exists as source). On the PC that drives the
 robots, without Gazebo: `--packages-up-to montrac_bringup`, after checking that `gpio_controllers` is installed
-(`ros2 pkg prefix gpio_controllers`).
+(`ros2 pkg prefix gpio_controllers`); if it is not, see "Workspace on the PC that drives the robots" in the root
+README.
 
 Mock hardware (interfaces, controllers and nodes without the PLC):
 
@@ -239,13 +254,41 @@ ros2 service call /conveyor/st20/set_release std_srvs/srv/SetBool "{data: true}"
 
 ## First tests on the real conveyor
 
-In this order (poly §22.8.2), with the person in charge of the cell:
+In this order (poly §22.8.2), with the person in charge of the cell and one shuttle on the conveyor:
 
-1. Read only, without ROS: `ros2 run montrac_hardware montrac_plc_probe <PLC address> read 110 64`. Move a shuttle by hand and
-   watch its sensor change (registers 120 to 143).
+1. Read only, without ROS: `ros2 run montrac_hardware montrac_plc_probe <PLC address> read 110 64` (stops 110 to
+   119, PS 120 to 129, CPI 130 to 133, CP 140 to 143, indexers 150 to 153, switch feedback right 160 to 163 and left
+   170 to 173). Move a shuttle by hand and watch its sensor change.
 2. Mock hardware, then the real conveyor with `supervision:=false`: states only, no command.
-3. One stop with no shuttle near it (`st1/set_release`), then one switch with the track clear (`a1/set_direction`).
-4. The supervision with one shuttle, then more.
+   `ros2 topic echo --once /conveyor/navettes std_msgs/msg/String` lists the shuttles found on a sensor.
+3. One stop with no shuttle near it (`st2/set_release`), then one switch with the track clear (`a1/set_direction`).
+   The probe reads the register back.
+4. The supervision with one shuttle: `envoyer_navette` to MR2, then MR1, then `cmd/liberer_navette`. Then more
+   shuttles.
+
+Results on 10/12/2026 (robot PC, `montrac_conveyor` 0.3.0, one shuttle):
+
+| Check | Result |
+|---|---|
+| Probe, read only | One shuttle on PS23 (at ST23), the four switches left |
+| Link and safe state | Connected at activation; on Ctrl+C, "Safe state: 10 stops closed" |
+| Tracking only | The shuttle found on PS23 |
+| ST2 by hand | %MW111 at 1, then 0 |
+| A1 by hand | Right, then left, confirmed by the position feedback |
+| Supervision, free shuttle | Circulates on the central loop, about 25 s per loop |
+| MR2 (post P2, the one closer to the HC10) | Reached; at the post PS21 and CPI7 are on. The call came just as the shuttle passed ST20 open: A11 was held left (switch hold, logged), the shuttle did one more loop and was then sent right, without derailing |
+| MR1 (post P1, the next one) | The shuttle reaches the post, but **PS22 and CPI8 stay at 0 with it standing there**: the supervision still places it at P2 and the call times out |
+
+**Known problem of the real conveyor: the two sensors of post P1 (PS22, CPI8) do not see the shuttle** (to report to
+the platform manager; the team had noticed it). Until they are repaired:
+
+- a shuttle left at P1 is invisible: at start-up the supervision finds no shuttle ("Aucune navette detectee") and
+  nothing moves. Move it by hand onto the central loop;
+- a shuttle that leaves P2 goes through P1, unseen, and the supervision counts it again at PS24 as a new shuttle,
+  with a ghost left at P2; the ghost's reservation then holds the real shuttle at ST23 ("RESERVE T0_GAUCHE"). Call
+  `ros2 service call /conveyor/reset_tracking std_srvs/srv/Trigger` once the shuttle stands still;
+- calls to MR2 (P2) work, and the arm can be tried there, but the orchestrator's cycle, which releases the shuttle
+  after loading it, cannot run on the real conveyor before the repair.
 
 ## Tests
 
