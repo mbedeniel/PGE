@@ -47,6 +47,17 @@ FEEDBACK_NAMES = {
 # Posts of the conveyor: supervision section and the presence sensor of the post (at its stop).
 POST_SENSORS = {'T1_P1': 'PS22', 'T2_P2': 'PS21', 'T3_P3': 'PS2', 'T4_P4': 'PS3'}
 
+# Presence sensor and stop just before each switch, on each track that enters it (sections of the
+# supervision: AIGUILLAGE_SORTIE and NOM_STOP_TRONCON of montrac_logique.py; in the rail file of
+# montrac_description, each stop is 7 to 10 cm before its switch). A shuttle that passes one of
+# these stops while it is open is on the switch within a second.
+SWITCH_APPROACHES = {
+    'A1': (('PS1', 'ST1'),),                      # from T0_GAUCHE
+    'A2': (('PS4', 'ST4'), ('PS5', 'ST5')),       # from T0_BAS, from T8_BAS_D
+    'A11': (('PS20', 'ST20'),),                   # from T0_DROITE
+    'A12': (('PS23', 'ST23'), ('PS24', 'ST24')),  # from T0_HAUT, from T6_OUEST
+}
+
 # Stations of the orchestrator (MR<n>, Montrac Right station n): the posts in front of the HC10.
 STATIONS = {'MR1': 'T1_P1', 'MR2': 'T2_P2'}
 

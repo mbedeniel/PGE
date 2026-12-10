@@ -135,7 +135,9 @@ offers the API of their `montrac_ros_node.py` under the same names; their Tk HMI
   supervision reports T2_P2 as soon as CP9 sees the shuttle, about 0.6 m before P2;
 - `reset_tracking` (`std_srvs/srv/Trigger`) forgets the tracked shuttles; each one is found again at the next sensor
   it reaches (all stops are closed while none is tracked, so it stops there). For a shuttle counted twice, or after
-  shuttles were moved by hand.
+  shuttles were moved by hand;
+- a switch does not turn while a shuttle may be on it (below): a request for it, from the supervision or by hand, is
+  applied once it is clear (`switch_clear_s`, 4 s), and the node logs it.
 
 **No sensor change is lost.** The supervision follows a shuttle from section to section by the sensors it passes
 (each stays on about 0.5 s at 0.2 m/s) and reads them every 80 ms. On 10/12/2026, in Gazebo with MoveIt and RViz on a
@@ -155,6 +157,23 @@ the same. Reproduced offline (the team supervision on the rail simulation, with 
 Offline, with 30 to 40 pauses of 1 to 3 s in 12 minutes, the tracking failed in 6 runs out of 6 before the fix and
 stayed right in 6 out of 6 after it; with the queue of 10 instead of 500, it still failed in 5 out of 6. With the
 Gazebo timing of 0.1.0, a second shuttle appeared in 3 runs out of 3 before the fix and in none after it.
+
+**No switch turns under a shuttle (`montrac_conveyor` 0.3.0).** The supervision turns a switch for the shuttle it
+believes waits at the stop before it, and opens the stop once the switch is in position. A free shuttle circulates
+with the stops open; after PS20 it is on A11 within a second, but the supervision counts it in T0_DROITE until
+PS23 sees it. A call to MR1 in that moment turns A11 under it. On 10/12/2026 the orchestrator's START came at that
+moment and the shuttle derailed at A11 in Gazebo (`envoyer_navette` then timed out). Offline, at the real speed, a
+call to MR1 at each moment of one loop of a free shuttle (145 calls, every 0.25 s) derailed it 11 times. `GpioPlc`
+(ours, not the team code) now holds the position of a switch for `switch_clear_s` after the last moment a shuttle
+could pass one of its stops open: sensor of the stop on while the stop is open, for each stop just before a switch
+(`devices.SWITCH_APPROACHES`: ST20 for A11, ST1 for A1, ST23 and ST24 for A12, ST4 and ST5 for A2). The request is
+applied once the switch is clear. The supervision, which waits for the position feedback before it opens the stop,
+finds the shuttle at PS23 and sends it round once more (about 35 s). With the twin's geometry a shuttle at 0.2 m/s
+is clear 3.2 s after that moment; 4 s still covers 0.16 m/s. A shuttle waiting at a closed stop does not hold the
+switch. After the fix: no derailment in the 145 calls (all reached MR1, in 34 s at most); in Gazebo, a START sent
+0.6 s after the shuttle passed PS20 derailed it at A11 before the fix and gave a full cycle after it. With two or
+three shuttles the results are the same as before (offline). The supervision's own 2.5 s hold of A12 and A2 stays.
+This also protects the real conveyor, whatever the PLC program does.
 
 **No address in the repository.** `plc_host` has no default and is given at launch; the address is on the platform
 wiki.
@@ -235,8 +254,10 @@ In this order (poly §22.8.2), with the person in charge of the cell:
   interlock, indexers, sensors), and the rail file as installed (shuttles waiting at the stops, a shuttle sent to P2
   in front of the HC10, a shuttle at ST1 still on A12);
 - `montrac_conveyor`: `GpioPlc` (names of the supervision, freshness of the states, whole command table, sensor
-  changes handed over in order, oldest dropped beyond the limit), one cycle of the team supervision on it, and the
-  case seen in Gazebo: a pause while the shuttle passes a sensor no longer creates a second shuttle.
+  changes handed over in order, oldest dropped beyond the limit, a switch held while a shuttle passes its stop open
+  and turned once clear, not held by a shuttle waiting at a closed stop), one cycle of the team supervision on it,
+  and the two cases seen in Gazebo: a pause while the shuttle passes a sensor no longer creates a second shuttle; a
+  shuttle called just after it passed ST20 open is not derailed at A11.
 
 ## What the simulation shows about the supervision
 
@@ -247,15 +268,19 @@ to 3 shuttles:
   it crosses the short side A12–A1: ST1 stays open, so it reaches A1 while A1 is still turning. Tracking also lags: a
   shuttle that has passed PS20 and A11 is still counted in T0_DROITE until PS23 sees it;
 - **sending one shuttle to MR1, then another to MR2** (the orchestrator's case): works with one or two shuttles; with
-  three, it fails in Gazebo as in the offline runs (MR2 times out, or a shuttle derails at A11). These Gazebo runs
-  were made with `montrac_gz_hardware` 0.1.0, shuttles ten times too fast: to run again;
+  three, MR2 times out (offline at the real speed, with and without the switch hold). The Gazebo runs with three
+  shuttles (MR2 timed out, or a shuttle derailed at A11) were made with `montrac_gz_hardware` 0.1.0, shuttles ten
+  times too fast: to run again;
 - **two or three shuttles, longer runs:** the tracking loses shuttles. A stop opened for one shuttle lets the one following it pass
   too. Because ST1 is always open, a shuttle can enter a post section that is already occupied (rule 3 checks A1, not
   the section after it). The supervision then waits or turns a switch under the wrong shuttle.
 
 These come from the supervision rules, not from ros2_control: on the real conveyor they depend on the real distances
-and switch time. (The shuttle counted twice after a pause of the computer is a different case, fixed above.) To look at with the team before tests with several shuttles. `switch_interlock: true` in the rail file
-makes a switch wait until it is clear, if the PLC program turns out to protect its switches.
+and switch time. (The shuttle counted twice after a pause of the computer and the switch turned under a shuttle that
+passed its stop open are different cases, handled in `montrac_conveyor`, see above; a switch that starts turning
+while a shuttle comes to it with the stop open, as at A1 with ST1 always open, is not.) To look at with the team
+before tests with several shuttles. `switch_interlock: true` in the rail file makes a simulated switch wait until it
+is clear, if the PLC program turns out to protect its switches.
 
 ## To measure on the real conveyor
 

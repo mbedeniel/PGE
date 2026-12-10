@@ -49,6 +49,10 @@ The supervision follows each shuttle by the sensors it passes. It must see every
 the GPIO states are therefore subscribed with a deep queue (states_queue_depth, 10 s at 50 Hz),
 and GpioPlc hands the changes to the supervision in order (see gpio_plc.py), so that a pause of
 the computer does not make it miss a shuttle and count it twice.
+
+A switch keeps its position while a shuttle may be on it (switch_clear_s after a shuttle passed
+one of its stops open, see gpio_plc.py): a request for it, from the supervision or by hand, is
+applied once it is clear, and the log says so.
 """
 
 import json
@@ -85,11 +89,14 @@ class ConveyorNode(Node):
         link_timeout = self.declare_parameter('link_timeout', 1.0).value
         # GPIO state messages kept while the node is busy: 500 = 10 s at 50 Hz (see the header).
         states_queue_depth = self.declare_parameter('states_queue_depth', 500).value
+        # Time a switch keeps its position after a shuttle could pass one of its stops open.
+        switch_clear_s = self.declare_parameter('switch_clear_s', 4.0).value
         self._group = ReentrantCallbackGroup()
 
         self._commands = self.create_publisher(
             DynamicInterfaceGroupValues, f'{controller}/commands', 10)
-        self.plc = GpioPlc(self._publish_commands, time.monotonic, link_timeout)
+        self.plc = GpioPlc(self._publish_commands, time.monotonic, link_timeout,
+                           switch_clear_s=switch_clear_s)
         self.create_subscription(
             DynamicInterfaceGroupValues, f'{controller}/gpio_states', self._on_states,
             states_queue_depth, callback_group=self._group)
@@ -178,6 +185,8 @@ class ConveyorNode(Node):
                 f'The supervision fell more than {behind} sensor changes behind and some were '
                 'dropped: the shuttle tracking may be wrong (reset_tracking once the shuttles '
                 'stand still).')
+        for event in self.plc.take_events():
+            self.get_logger().info(event)
         if connected:
             for name, pub in self._sensor_pubs.items():
                 pub.publish(Bool(data=as_bit(self.plc.state(devices.sensor_interface(name))) == 1))
@@ -200,10 +209,13 @@ class ConveyorNode(Node):
     def _set_direction(self, switch, request, response):
         if self._refuse(response):
             return response
-        self.plc.set_command(devices.direction_interface(switch), 1.0 if request.data else 0.0)
+        applied = self.plc.set_command(
+            devices.direction_interface(switch), 1.0 if request.data else 0.0)
         response.success = True
         response.message = (f'{switch}: {"right" if request.data else "left"} requested; the '
                             f'position topics confirm the end of the rotation.')
+        if not applied:
+            response.message += ' A shuttle may be on it: held until it is clear.'
         return response
 
     def _set_output(self, name, request, response):

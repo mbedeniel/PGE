@@ -154,7 +154,7 @@ ros2 launch pge_orchestrator orchestrator.launch.py
 
 Then START as above, and watch the state topic, RViz (the arm and the cube of the planning scene) and
 `ros2 topic echo /conveyor/navettes std_msgs/msg/String` (the shuttle). At speed scaling 0.05 one pick and place
-takes a few minutes; in Gazebo the shuttle takes up to about 35 s to reach MR1 and 35 s for the loop back to it.
+takes a few minutes; in Gazebo the shuttle takes up to about 40 s to reach MR1 and 35 s for the loop back to it.
 `gui:=false` runs Gazebo without its window: with MoveIt and RViz as well, the window loads the computer, and the
 first run (10/12/2026) paused for 1 to 3 s now and then. Leave it out to watch the shuttle in Gazebo.
 
@@ -230,7 +230,12 @@ Runs with the mock arm and the Montrac in Gazebo (`shuttles:=1`):
   soon as the post sensor went off, while the supervision still placed it at the post (3 s at 0.2 m/s); it then took
   it as arrived at once and counted it as a second shuttle at its next sensor. Fixed in `pge_orchestrator` 0.3.0 (the
   call back waits for both); a Gazebo run without window, with the fake cell for the arm, then went through the whole
-  cycle: CALLING_SHUTTLE 36 s, CIRCULATING 35 s.
+  cycle: CALLING_SHUTTLE 36 s, CIRCULATING 35 s;
+- 10/12/2026, with `montrac_gz_hardware` 0.2.0 and `pge_orchestrator` 0.3.0: one shuttle tracked, then
+  SHUTTLE_CALL_FAILED after 90 s. START came just after the free shuttle passed ST20 open: the supervision turned A11
+  under it for MR1 and it derailed (see "No switch turns under a shuttle" in [`montrac/`](../montrac/README.md),
+  fixed in `montrac_conveyor` 0.3.0). In Gazebo, the same START 0.6 s after the shuttle passed PS20 then gave a full
+  cycle: CALLING_SHUTTLE 39 s (one more loop), CIRCULATING 35 s.
 
 To run again with the mock arm; then on the real cell; measure the time of each state and set the timeouts from it.
 

@@ -19,7 +19,7 @@
     # TIMEOUT: longest time in each active state, then safety_monitor() goes to ERROR with
     # TIMEOUT_<STATE>. First values, to measure on the real cell: one pick and place at speed
     # scaling 0.05 is eleven motions and three gripper requests; in Gazebo at 0.2 m/s (one
-    # shuttle), CALLING_SHUTTLE took up to 36 s and CIRCULATING 35 s.
+    # shuttle), CALLING_SHUTTLE took up to 39 s and CIRCULATING 35 s.
     timeout_s:
       verifying: 60.0
       calling_shuttle: 120.0

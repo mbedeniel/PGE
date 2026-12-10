@@ -173,3 +173,85 @@ def test_supervision_does_not_count_a_shuttle_twice_after_a_pause():
     while plc.pending_sensor_changes():
         supervise()
     assert {n: v.troncon for n, v in supervision.navettes.items()} == {'NAV_1': 'T0_HAUT'}
+
+
+def direction(sent, switch):
+    """Last direction sent for a switch (None if never)."""
+    for groups, names, values in reversed(sent):
+        for g, ns, vs in zip(groups, names, values):
+            if g == switch and devices.DIRECTION in ns:
+                return vs[ns.index(devices.DIRECTION)]
+    return None
+
+
+def test_a_switch_does_not_turn_under_a_shuttle_that_passed_its_stop_open():
+    plc, sent, clock = make()
+    plc.on_states(*all_states())
+    plc.setActionneur('ST20', 1)                      # stop open: the shuttle goes on
+    plc.on_states(*all_states(PS20__detected=1.0, ST20__release=1.0))
+    clock.t += 0.48
+    plc.on_states(*all_states(PS20__detected=1.0, ST20__release=1.0))
+    clock.t += 0.02
+    plc.on_states(*all_states(ST20__release=1.0))     # off the sensor, on the switch
+    assert plc.switch_busy('A11')
+    assert plc.set_command(devices.direction_interface('A11'), 1.0) is False
+    assert direction(sent, 'A11') is None             # nothing sent: A11 stays left
+    assert 'A11 kept left' in plc.take_events()[0]
+    clock.t += 3.9
+    plc.on_states(*all_states(ST20__release=1.0))
+    assert direction(sent, 'A11') is None
+    clock.t += 0.2                                    # 4 s after it was last on the sensor
+    plc.on_states(*all_states(ST20__release=1.0))
+    assert not plc.switch_busy('A11')
+    assert direction(sent, 'A11') == 1.0              # the request follows
+    assert plc.take_events() == ['A11 clear: turned right as requested.']
+    assert plc.switch_requests_held == 1
+
+
+def test_a_shuttle_waiting_at_a_closed_stop_does_not_hold_the_switch():
+    plc, sent, clock = make()
+    plc.on_states(*all_states(PS20__detected=1.0))   # ST20 closed: the shuttle waits on PS20
+    assert not plc.switch_busy('A11')
+    assert plc.setAiguillage('A11 Droite') is True
+    assert direction(sent, 'A11') == 1.0
+
+
+def test_a_held_request_is_dropped_when_the_old_position_is_asked_again():
+    plc, sent, clock = make()
+    plc.on_states(*all_states(PS23__detected=1.0, ST23__release=1.0))   # A12 entered from T0_HAUT
+    assert plc.set_command(devices.direction_interface('A12'), 1.0) is False
+    assert plc.set_command(devices.direction_interface('A12'), 0.0) is True   # left: no turn
+    clock.t += 5.0
+    plc.on_states(*all_states())
+    assert direction(sent, 'A12') == 0.0
+    assert plc.take_events() == [
+        'A12 kept left: a shuttle passed ST23 open and may be on it; right once it is clear '
+        '(4.0 s).']
+
+
+def test_supervision_does_not_turn_a11_under_the_shuttle_it_calls():
+    """The derail of 10/12/2026: NAV_1 circulates, passes ST20 open, and is called to MR1 at once.
+    The supervision asks A11 right for it; the request waits until the shuttle has left A11."""
+    plc, sent, clock = make()
+    supervision = SupervisionMontrac(plc)
+
+    def step(**states):
+        plc.on_states(*all_states(**states))
+        data = json.loads(plc.getCapteur())
+        supervision.capteurs_actuels = data['capteurs']
+        supervision.actionneurs_actuels = data['actionneurs']
+        supervision._mettre_a_jour_detection(clock.t)
+        supervision._appliquer_sorties_bas_niveau(*supervision._calculer_consignes(clock.t))
+        clock.t += 0.08
+
+    step(PS20__detected=1.0)                          # NAV_1 found on PS20 (T0_DROITE)
+    assert list(supervision.navettes) == ['NAV_1']
+    step(PS20__detected=1.0, ST20__release=1.0)       # free: it circulates, ST20 open
+    step(ST20__release=1.0)                           # off PS20: now on A11
+    supervision.appeler_navette('T1_P1', None)        # START: called to MR1
+    step(ST20__release=1.0)
+    assert direction(sent, 'A11') in (None, 0.0)      # A11 not turned under it
+    assert any('A11 kept left' in e for e in plc.take_events())
+    for _ in range(60):                               # 4.8 s later the shuttle is clear
+        step()
+    assert direction(sent, 'A11') == 1.0

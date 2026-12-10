@@ -30,6 +30,17 @@ sensor, two sections further, it takes the shuttle for a new one (NAV_2 next to 
 shuttle on the conveyor), and the phantom then blocks the routes of the real one. GpioPlc therefore
 records every change of the sensors and getCapteur() hands them to the supervision one per call,
 oldest first: after a pause the supervision replays what it missed, in order, at its own pace.
+
+A switch does not turn while a shuttle may be on it. The supervision turns a switch for the
+shuttle it believes stands at the stop before it; a free shuttle that has just passed that stop
+open is already on the switch, and the switch turned under it (a call to a station at that moment:
+the shuttle derailed at A11 in Gazebo on 10/12/2026, and offline in 11 calls out of 145 spread over
+a loop of the shuttle). GpioPlc therefore holds the position of a switch for switch_clear_s after
+the last moment a shuttle could pass one of its stops (sensor of the stop on while the stop is
+open, devices.SWITCH_APPROACHES), and applies the request once the switch is clear. The
+supervision, which waits for the position feedback of the switch before it opens the stop, then
+finds the shuttle at its next sensor and routes it again. Requests by hand (set_direction) are held
+the same way.
 """
 
 from collections import deque
@@ -38,6 +49,10 @@ import math
 import threading
 
 from montrac_conveyor import devices
+
+
+def side(value):
+    return 'right' if value == 1.0 else 'left'
 
 
 def as_bit(value):
@@ -49,13 +64,18 @@ def as_bit(value):
 
 class GpioPlc:
 
-    def __init__(self, publish, now, link_timeout_s=1.0, max_sensor_changes=1000):
+    def __init__(self, publish, now, link_timeout_s=1.0, max_sensor_changes=1000,
+                 switch_clear_s=4.0):
         """publish(groups, names, values): sends the command table to the GPIO controller.
 
         groups is a list of GPIO names, names and values lists of lists (one per group).
         now(): current time in seconds.
         max_sensor_changes: sensor changes kept for the supervision (oldest dropped beyond, and
         counted in sensor_changes_dropped).
+        switch_clear_s: a switch keeps its position this long after a shuttle could last pass one
+        of its stops open (see the module documentation). With the twin's geometry, a shuttle at
+        0.2 m/s is clear of the switch 3.2 s after that moment (0.5 s more on the sensor, then
+        0.55 m: stop to switch, switch, body of the shuttle); 4 s still covers 0.16 m/s.
         """
         self._publish = publish
         self._now = now
@@ -68,6 +88,12 @@ class GpioPlc:
         self._max_sensor_changes = max_sensor_changes
         self._last_sensors = None
         self.sensor_changes_dropped = 0
+        self._switch_clear_s = switch_clear_s
+        self._busy_until = {switch: -math.inf for switch in devices.SWITCHES}
+        self._busy_cause = {}   # switch -> stop a shuttle passed open
+        self._held = {}         # switch requests kept until the switch is clear: interface -> value
+        self._events = deque(maxlen=100)
+        self.switch_requests_held = 0
         self.ip = 'ros2_control'   # shown by the supervision in place of the PLC address
 
     # --- states, from <ns>/gpio_controller/gpio_states -----------------------------------------
@@ -85,10 +111,64 @@ class GpioPlc:
                     self._sensor_changes.popleft()
                     self.sensor_changes_dropped += 1
                 self._sensor_changes.append(sensors)
+            self._update_busy_switches(self._states_time)
+            released = self._release_held(self._states_time)
+        if released:
+            self.republish()
 
     def _sensor_bits(self):
         return {name: as_bit(self._states.get(devices.sensor_interface(name)))
                 for name in devices.SENSORS}
+
+    # --- switches under a shuttle ----------------------------------------------------------------
+
+    def _stop_open(self, stop):
+        interface = devices.output_interface(stop)
+        return as_bit(self._states.get(interface)) == 1 or self._desired.get(interface) == 1.0
+
+    def _update_busy_switches(self, now):
+        for switch, approaches in devices.SWITCH_APPROACHES.items():
+            for sensor, stop in approaches:
+                if as_bit(self._states.get(devices.sensor_interface(sensor))) == 1 and \
+                        self._stop_open(stop):
+                    self._busy_until[switch] = now + self._switch_clear_s
+                    self._busy_cause[switch] = stop
+
+    def _release_held(self, now):
+        changed = False
+        for interface, value in list(self._held.items()):
+            switch = interface.split('/', 1)[0]
+            if now < self._busy_until[switch]:
+                continue
+            del self._held[interface]
+            if self._desired.get(interface) != value:
+                self._desired[interface] = value
+                changed = True
+                self._events.append(f'{switch} clear: turned {side(value)} as requested.')
+        return changed
+
+    def _position(self, switch):
+        """1.0 right, 0.0 left (last command, else the feedback), None if unknown."""
+        commanded = self._desired.get(devices.direction_interface(switch))
+        if commanded is not None:
+            return commanded
+        if as_bit(self._states.get(f'{switch}/{devices.RIGHT}')) == 1:
+            return 1.0
+        if as_bit(self._states.get(f'{switch}/{devices.LEFT}')) == 1:
+            return 0.0
+        return None
+
+    def switch_busy(self, switch):
+        """True while a shuttle may be on the switch (its position is then held)."""
+        with self._lock:
+            return self._now() < self._busy_until[switch]
+
+    def take_events(self):
+        """Messages about held switch requests since the last call, for the log."""
+        with self._lock:
+            events = list(self._events)
+            self._events.clear()
+        return events
 
     def pending_sensor_changes(self):
         """Sensor changes the supervision has not read yet (0 when it keeps up)."""
@@ -153,12 +233,32 @@ class GpioPlc:
         return True
 
     def set_command(self, interface, value):
-        """Sets one command and sends the whole table (see command_table())."""
+        """Sets one command and sends the whole table (see command_table()).
+
+        A switch request that would turn a switch a shuttle may be on is held instead, and applied
+        once the switch is clear (see the module documentation): False then, True otherwise.
+        """
+        group, name = interface.split('/', 1)
         with self._lock:
+            if name == devices.DIRECTION and group in self._busy_until:
+                position = self._position(group)
+                if position is not None and value != position and \
+                        self._now() < self._busy_until[group]:
+                    if self._held.get(interface) != value:
+                        self.switch_requests_held += 1
+                        self._events.append(
+                            f'{group} kept {side(position)}: a shuttle passed '
+                            f'{self._busy_cause.get(group, "its stop")} open and may be on it; '
+                            f'{side(value)} once it is clear '
+                            f'({self._busy_until[group] - self._now():.1f} s).')
+                    self._held[interface] = value
+                    return False
+                self._held.pop(interface, None)
             changed = self._desired.get(interface) != value
             self._desired[interface] = value
         if changed:
             self.republish()
+        return True
 
     def command(self, interface):
         with self._lock:
