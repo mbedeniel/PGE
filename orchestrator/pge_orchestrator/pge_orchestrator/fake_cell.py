@@ -29,6 +29,7 @@ For the HMI and the tests: the orchestrator runs against it exactly as against t
   /conveyor/navettes                      topic String: JSON state of the shuttles
   /conveyor/ps22, ps21, ps2, ps3          topics Bool: presence sensors of the posts P1 to P4
   /conveyor/set_supervision               service SetBool
+  /conveyor/reset_tracking                service Trigger
   /conveyor/st1/set_release, ...          services SetBool, refused while the supervision drives
 
 Errors to try, at any time: ros2 param set /fake_cell arm_ready false (NOT_READY),
@@ -111,6 +112,8 @@ class FakeCell(Node):
                             callback_group=group)
         self.create_service(SetBool, f'/{conveyor}/set_supervision', self._set_supervision,
                             callback_group=group)
+        self.create_service(Trigger, f'/{conveyor}/reset_tracking', self._reset_tracking,
+                            callback_group=group)
         for name in STOPS:
             self.create_service(
                 SetBool, f'/{conveyor}/{name.lower()}/set_release',
@@ -192,6 +195,11 @@ class FakeCell(Node):
         response.success = True
         response.message = 'Supervision drives the conveyor.' if request.data else \
             'Supervision only tracks the shuttles; devices driven by hand.'
+        return response
+
+    def _reset_tracking(self, request, response):
+        response.success = True
+        response.message = 'Tracking reset (fake cell: nothing to do).'
         return response
 
     def _set_release(self, name, request, response):

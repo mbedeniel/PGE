@@ -1,5 +1,6 @@
-# State of the orchestrator, on /orchestrator/state at each change and every second. Durability
-# transient local: a new subscriber receives the last state at once.
+# State of the orchestrator, on /orchestrator/state at each change and every second. Reliable,
+# transient local, depth 10: subscribe with the same depth, so that no state is missed (DONE is
+# followed by IDLE within a millisecond); a new subscriber receives the last states at once.
 
 string IDLE=IDLE
 string VERIFYING=VERIFYING

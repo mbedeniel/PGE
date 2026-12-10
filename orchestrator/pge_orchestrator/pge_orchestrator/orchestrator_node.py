@@ -117,10 +117,12 @@ class Orchestrator(Node):
         self.table_spots = list(self.declare_parameter('table_spots', ['YR1', 'YR2', 'YR3']).value)
         self.stations = list(self.declare_parameter('stations', ['MR1', 'MR2']).value)
         self.max_shuttle = self.declare_parameter('max_shuttle', 3).value
+        self.expected_shuttles = self.declare_parameter('expected_shuttles', 1).value
         timeouts = {
             state: self.declare_parameter(f'timeout_s.{state.value.lower()}', default).value
             for state, default in zip(ACTIVE_STATES, (60.0, 120.0, 600.0, 240.0, 600.0))}
         self.trip_timeout_s = self.declare_parameter('shuttle_trip_timeout_s', 90.0).value
+        self.leave_timeout_s = self.declare_parameter('shuttle_leave_timeout_s', 20.0).value
         self.service_wait_s = self.declare_parameter('service_wait_s', 5.0).value
         self.check_ready_timeout_s = self.declare_parameter('check_ready_timeout_s', 50.0).value
         self.cancel_wait_s = self.declare_parameter('cancel_wait_s', 20.0).value
@@ -147,14 +149,15 @@ class Orchestrator(Node):
         group = ReentrantCallbackGroup()
 
         # HMI side.
-        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        # Transient local: a new HMI gets the last states at once. Depth 10, not 1: DONE and IDLE
+        # are published within a millisecond, and with a depth of 1 a subscriber could miss DONE.
+        latched = QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self._state_pub = self.create_publisher(CycleState, 'state', latched)
         self._status_lock = threading.Lock()
         self.create_service(StartCycle, 'start', self._on_start, callback_group=group)
         self.create_service(Trigger, 'stop', self._on_stop, callback_group=group)
         self.create_service(Trigger, 'reset', self._on_reset, callback_group=group)
-        self.create_timer(state_period_s, lambda: self._publish_status(self.machine.status()),
-                          callback_group=group)
+        self.create_timer(state_period_s, self._publish_status, callback_group=group)
 
         # Yaskawa.
         self.pick_place_client = ActionClient(self, PickPlace, f'/{arm}/pick_place',
@@ -175,12 +178,14 @@ class Orchestrator(Node):
         self._navettes = {}
         self._navettes_time = -math.inf
         self._sensor_time = -math.inf
+        self._sensors = {}
         self.create_subscription(String, f'/{conveyor}/navettes', self._on_navettes, 10,
                                  callback_group=group)
         for station in self.stations:
             sensor = POST_SENSORS[STATIONS[station]]
-            self.create_subscription(Bool, f'/{conveyor}/{sensor.lower()}', self._on_sensor, 10,
-                                     callback_group=group)
+            self.create_subscription(
+                Bool, f'/{conveyor}/{sensor.lower()}',
+                lambda msg, name=sensor: self._on_sensor(name, msg), 10, callback_group=group)
 
         self.get_logger().info(
             f'Orchestrator ready: Yaskawa /{arm}, Montrac /{conveyor}, table spots '
@@ -228,6 +233,12 @@ class Orchestrator(Node):
         detected = sorted(self._navettes)
         if not detected:
             return self._fail('Montrac: no shuttle detected on the conveyor.')
+        if self.expected_shuttles > 0 and len(detected) != self.expected_shuttles:
+            return self._fail(
+                f'Montrac: the supervision tracks {len(detected)} shuttle(s) '
+                f'({", ".join(detected)}) but {self.expected_shuttles} should be on the conveyor '
+                '(expected_shuttles): one is counted twice or is missing. When the shuttles stand '
+                'still: ros2 service call /conveyor/reset_tracking std_srvs/srv/Trigger')
         if self.params.shuttle and f'NAV_{self.params.shuttle}' not in self._navettes:
             return self._fail(f'Montrac: NAV_{self.params.shuttle} not detected '
                               f'(detected: {", ".join(detected)}).')
@@ -286,14 +297,18 @@ class Orchestrator(Node):
             if section is None:
                 return self._fail(f'circulate_shuttle: unknown station {station}.')
             if self._section_of(nav) == section:
+                # Departure seen on the presence sensor of the post, not on the tracking: the
+                # shuttle must really have left before it is called back.
+                sensor = POST_SENSORS[section]
                 self.liberer_pub.publish(String(data=nav))
                 self.machine.inform(f'{nav} released at {station}: it leaves the post.')
-                if not self._wait(lambda: self._section_of(nav) != section,
-                                  self.trip_timeout_s):
+                if not self._wait(lambda: self._sensors.get(sensor) is False,
+                                  self.leave_timeout_s):
                     if self.machine.stop_requested.is_set():
                         return False
-                    return self._fail(f'{nav} did not leave {station} within '
-                                      f'{self.trip_timeout_s:.0f} s.')
+                    return self._fail(
+                        f'{nav} released at {station} but still on the post ({sensor}) after '
+                        f'{self.leave_timeout_s:.0f} s; supervision: {self._decision(nav)}.')
             ok, _ = self._send_shuttle(nav, station)
             if not ok:
                 return False
@@ -391,7 +406,10 @@ class Orchestrator(Node):
             if not self.machine.stop_requested.is_set():
                 self.machine.inform(f'{text}: {reason}')
             return False, ''
-        self.machine.inform(f'{text}: {response.message}')
+        message = f'{text}: {response.message}'
+        if not response.success:
+            message += f'; supervision: {self._decision(response.nav_id_utilise or nav_id)}'
+        self.machine.inform(message)
         return response.success, response.nav_id_utilise
 
     def _cancel_goal(self):
@@ -412,6 +430,13 @@ class Orchestrator(Node):
     def _conveyor_age(self):
         return time.monotonic() - min(self._sensor_time, self._navettes_time)
 
+    def _decision(self, nav):
+        """What the supervision says about a shuttle, and the shuttles it tracks (diagnosis)."""
+        entry = self._navettes.get(nav)
+        state = (f'{nav} on {entry.get("troncon")}, {entry.get("decision")}' if entry
+                 else f'{nav} not tracked')
+        return f'{state} (tracked: {", ".join(sorted(self._navettes)) or "none"})'
+
     def _section_of(self, nav):
         entry = self._navettes.get(nav)
         return entry.get('troncon') if entry else None
@@ -426,7 +451,8 @@ class Orchestrator(Node):
             self.get_logger().warning(f'navettes: unreadable message ({error}).',
                                       throttle_duration_sec=10.0)
 
-    def _on_sensor(self, msg):
+    def _on_sensor(self, name, msg):
+        self._sensors[name] = bool(msg.data)
         self._sensor_time = time.monotonic()
 
     def _on_pick_place_feedback(self, msg):
@@ -466,8 +492,12 @@ class Orchestrator(Node):
             response.message = 'RESET accepted.'
         return response
 
-    def _publish_status(self, status):
+    def _publish_status(self, _status=None):
+        # The state is read here, under the lock, not taken from the caller: the machine thread,
+        # the feedback callbacks and the timer all publish, and a state read before the lock
+        # could be published after a newer one (an HMI would see the state go back).
         with self._status_lock:
+            status = self.machine.status()
             msg = CycleState(
                 stamp=self.get_clock().now().to_msg(), state=status['state'],
                 function=status['function'], shuttle=int(status['shuttle']),

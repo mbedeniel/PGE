@@ -123,7 +123,27 @@ offers the API of their `montrac_ros_node.py` under the same names; their Tk HMI
 - `envoyer_navette` also accepts the stations of the orchestrator: MR1 = post P1 (section `T1_P1`), MR2 = post P2
   (`T2_P2`);
 - for a post, `envoyer_navette` waits until the shuttle is at the post (its PS sensor), not only in the section. The
-  supervision reports T2_P2 as soon as CP9 sees the shuttle, about 0.6 m before P2.
+  supervision reports T2_P2 as soon as CP9 sees the shuttle, about 0.6 m before P2;
+- `reset_tracking` (`std_srvs/srv/Trigger`) forgets the tracked shuttles; each one is found again at the next sensor
+  it reaches (all stops are closed while none is tracked, so it stops there). For a shuttle counted twice, or after
+  shuttles were moved by hand.
+
+**No sensor change is lost.** The supervision follows a shuttle from section to section by the sensors it passes
+(each stays on about 0.5 s at 0.2 m/s) and reads them every 80 ms. On 10/12/2026, in Gazebo with MoveIt and RViz on a
+laptop, one shuttle was counted twice (NAV_1 and NAV_2) after 11 minutes of circulation, and the orchestrator's cycle
+then failed: the phantom held a section the real shuttle needed. Cause: the computer paused for 1 to 3 s now and then;
+a shuttle passed a sensor during a pause, and at the next sensor, two sections further, the supervision took it for a
+new shuttle. Reproduced offline (the team supervision on the rail simulation, with pauses), then fixed without
+touching the team code:
+
+- `GpioPlc` records every change of the sensors and hands them to the supervision one per read, oldest first: after a
+  pause the supervision replays what it missed, in order (`gpio_plc.py`);
+- `conveyor_node` subscribes to the GPIO states with a queue of 500 messages, 10 s at 50 Hz (`states_queue_depth`;
+  with the default 10, 0.2 s, a pause of the whole node still lost the changes). If the supervision ever falls further
+  behind, the oldest changes are dropped and the node logs an error.
+
+Offline, with 30 to 40 pauses of 1 to 3 s in 12 minutes, the tracking failed in 6 runs out of 6 before the fix and
+stayed right in 6 out of 6 after it; with the queue of 10 instead of 500, it still failed in 5 out of 6.
 
 **No address in the repository.** `plc_host` has no default and is given at launch; the address is on the platform
 wiki.
@@ -203,8 +223,9 @@ In this order (poly §22.8.2), with the person in charge of the cell:
 - `montrac_gz_hardware`: conveyor simulation on a test loop (stops, gap between shuttles, switches, derailments,
   interlock, indexers, sensors), and the rail file as installed (shuttles waiting at the stops, a shuttle sent to P2
   in front of the HC10, a shuttle at ST1 still on A12);
-- `montrac_conveyor`: `GpioPlc` (names of the supervision, freshness of the states, whole command table) and one cycle
-  of the team supervision on it.
+- `montrac_conveyor`: `GpioPlc` (names of the supervision, freshness of the states, whole command table, sensor
+  changes handed over in order, oldest dropped beyond the limit), one cycle of the team supervision on it, and the
+  case seen in Gazebo: a pause while the shuttle passes a sensor no longer creates a second shuttle.
 
 ## What the simulation shows about the supervision
 
@@ -221,7 +242,7 @@ to 3 shuttles:
   the section after it). The supervision then waits or turns a switch under the wrong shuttle.
 
 These come from the supervision rules, not from ros2_control: on the real conveyor they depend on the real distances
-and switch time. To look at with the team before tests with several shuttles. `switch_interlock: true` in the rail file
+and switch time. (The shuttle counted twice after a pause of the computer is a different case, fixed above.) To look at with the team before tests with several shuttles. `switch_interlock: true` in the rail file
 makes a switch wait until it is clear, if the PLC program turns out to protect its switches.
 
 ## To measure on the real conveyor

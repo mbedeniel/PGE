@@ -33,18 +33,18 @@ from pge_orchestrator_interfaces.srv import StartCycle
 class Cell:
     """Fake cell, orchestrator and an HMI client in one process."""
 
-    def __init__(self, loading_timeout_s=30.0):
+    def __init__(self, loading_timeout_s=30.0, fake=(), orchestrator=()):
         rclpy.init()
         self.fake = FakeCell(parameter_overrides=[
             Parameter('stage_s', value=0.05), Parameter('trip_s', value=0.3),
-            Parameter('leave_s', value=0.2)])
+            Parameter('leave_s', value=0.2), *fake])
         self.orchestrator = Orchestrator(namespace='orchestrator', parameter_overrides=[
             Parameter('timeout_s.loading', value=loading_timeout_s),
-            Parameter('state_period_s', value=0.2)])
+            Parameter('state_period_s', value=0.2), *orchestrator])
         self.hmi = rclpy.create_node('hmi')
         self.states = []
         self.last = None
-        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        latched = QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.hmi.create_subscription(CycleState, '/orchestrator/state', self._on_state, latched)
         self.clients = {name: self.hmi.create_client(kind, f'/orchestrator/{name}')
                         for name, kind in (('start', StartCycle), ('stop', Trigger),
@@ -184,5 +184,33 @@ def test_timeout_of_loading():
         cell.wait_state('ERROR')
         assert (cell.last.error_code, cell.last.error_state) == ('TIMEOUT_LOADING', 'LOADING')
         cell.wait(lambda: not cell.fake.busy, 'goal cancelled', 5.0)
+    finally:
+        cell.close()
+
+
+def test_a_shuttle_counted_twice_is_refused():
+    """The supervision tracks two shuttles, one is on the conveyor (phantom): NOT_READY."""
+    cell = Cell(fake=[Parameter('shuttles', value=2)])
+    try:
+        assert cell.start().success
+        cell.wait_state('ERROR')
+        assert (cell.last.error_code, cell.last.error_state) == ('NOT_READY', 'VERIFYING')
+        cell.wait(lambda: 'tracks 2 shuttle(s) (NAV_1, NAV_2)' in cell.last.message, 'reason')
+        assert 'reset_tracking' in cell.last.message
+    finally:
+        cell.close()
+
+
+def test_a_released_shuttle_that_stays_on_the_post():
+    """Released at MR1, the shuttle does not leave the post: TRANSPORT_FAILED with the reason."""
+    cell = Cell(fake=[Parameter('leave_s', value=100.0)],
+                orchestrator=[Parameter('shuttle_leave_timeout_s', value=1.0)])
+    try:
+        assert cell.start().success
+        cell.wait_state('ERROR')
+        assert (cell.last.error_code, cell.last.error_state) == \
+            ('TRANSPORT_FAILED', 'CIRCULATING'), cell.last.message
+        cell.wait(lambda: 'still on the post (PS22)' in cell.last.message, 'reason')
+        assert 'supervision: NAV_1 on T1_P1' in cell.last.message
     finally:
         cell.close()

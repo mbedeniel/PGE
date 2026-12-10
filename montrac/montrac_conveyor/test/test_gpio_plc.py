@@ -124,3 +124,52 @@ def test_supervision_runs_on_gpio_plc():
     supervision._appliquer_sorties_bas_niveau(stops, switches, indexers)
     assert plc.command('ST1/release') == 1.0
     assert all(not math.isnan(v) for _, _, vs in sent for group in vs for v in group)
+
+
+def test_sensor_changes_are_handed_over_in_order():
+    """A shuttle passes PS20 then PS23 while the supervision does not read: it still sees both."""
+    plc, _, _ = make()
+    plc.on_states(*all_states())
+    plc.on_states(*all_states(PS20__detected=1.0))
+    plc.on_states(*all_states(PS20__detected=1.0))   # no change: not recorded again
+    plc.on_states(*all_states())
+    plc.on_states(*all_states(PS23__detected=1.0))
+    plc.on_states(*all_states(PS23__detected=1.0, A1__right=1.0, A1__left=0.0))
+    assert plc.pending_sensor_changes() == 4
+    seen = [json.loads(plc.getCapteur())['capteurs'] for _ in range(5)]
+    assert [(c['PS20'], c['PS23']) for c in seen] == [(0, 0), (1, 0), (0, 0), (0, 1), (0, 1)]
+    assert all(c['D1D'] == 1 for c in seen)   # switch feedback: always the current value
+    assert plc.pending_sensor_changes() == 0
+
+
+def test_oldest_sensor_changes_are_dropped_beyond_the_limit():
+    sent = []
+    plc = GpioPlc(lambda g, n, v: sent.append(1), Clock(), max_sensor_changes=3)
+    for i in range(5):
+        plc.on_states(*all_states(PS1__detected=float(i % 2)))
+    assert plc.pending_sensor_changes() == 3
+    assert plc.sensor_changes_dropped == 2
+
+
+def test_supervision_does_not_count_a_shuttle_twice_after_a_pause():
+    """The case seen in Gazebo on a busy laptop: one shuttle, the supervision paused while it
+    passed PS20 (T0_DROITE). Without the recorded changes, PS23 (T0_HAUT) two sections further
+    looked like a second shuttle (NAV_2)."""
+    plc, _, _ = make()
+    supervision = SupervisionMontrac(plc)
+
+    def supervise():
+        data = json.loads(plc.getCapteur())
+        supervision.capteurs_actuels = data['capteurs']
+        supervision.actionneurs_actuels = data['actionneurs']
+        supervision._mettre_a_jour_detection(0.0)
+
+    plc.on_states(*all_states(PS4__detected=1.0))   # the shuttle at T0_BAS
+    supervise()
+    assert {n: v.troncon for n, v in supervision.navettes.items()} == {'NAV_1': 'T0_BAS'}
+    # Paused: the shuttle leaves PS4, passes PS20 and reaches PS23 meanwhile.
+    for sensors in ({}, {'PS20__detected': 1.0}, {}, {'PS23__detected': 1.0}):
+        plc.on_states(*all_states(**sensors))
+    while plc.pending_sensor_changes():
+        supervise()
+    assert {n: v.troncon for n, v in supervision.navettes.items()} == {'NAV_1': 'T0_HAUT'}

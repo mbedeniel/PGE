@@ -21,8 +21,18 @@ it commands. The supervision therefore runs unchanged on the real PLC and in Gaz
 
 No ROS import here: the node gives the functions that publish and tell the time, so that this
 class is tested without ROS.
+
+Sensor changes are kept in order. The supervision tracks a shuttle from section to section by the
+pulses of the sensors it passes (about 0.5 s each at 0.2 m/s) and reads the sensors only every
+80 ms. If its loop pauses for longer than a pulse (a busy computer: pauses of 1 to 3 s were seen
+on a laptop running Gazebo and MoveIt), it never sees the shuttle pass that sensor; at the next
+sensor, two sections further, it takes the shuttle for a new one (NAV_2 next to NAV_1 with a single
+shuttle on the conveyor), and the phantom then blocks the routes of the real one. GpioPlc therefore
+records every change of the sensors and getCapteur() hands them to the supervision one per call,
+oldest first: after a pause the supervision replays what it missed, in order, at its own pace.
 """
 
+from collections import deque
 import json
 import math
 import threading
@@ -39,11 +49,13 @@ def as_bit(value):
 
 class GpioPlc:
 
-    def __init__(self, publish, now, link_timeout_s=1.0):
+    def __init__(self, publish, now, link_timeout_s=1.0, max_sensor_changes=1000):
         """publish(groups, names, values): sends the command table to the GPIO controller.
 
         groups is a list of GPIO names, names and values lists of lists (one per group).
         now(): current time in seconds.
+        max_sensor_changes: sensor changes kept for the supervision (oldest dropped beyond, and
+        counted in sensor_changes_dropped).
         """
         self._publish = publish
         self._now = now
@@ -52,6 +64,10 @@ class GpioPlc:
         self._states = {}
         self._states_time = None
         self._desired = {}   # commands given so far: 'ST1/release' -> 1.0
+        self._sensor_changes = deque()   # sensor values after each change, not yet read
+        self._max_sensor_changes = max_sensor_changes
+        self._last_sensors = None
+        self.sensor_changes_dropped = 0
         self.ip = 'ros2_control'   # shown by the supervision in place of the PLC address
 
     # --- states, from <ns>/gpio_controller/gpio_states -----------------------------------------
@@ -62,6 +78,22 @@ class GpioPlc:
                 for name, value in zip(group_names, group_values):
                     self._states[f'{group}/{name}'] = value
             self._states_time = self._now()
+            sensors = self._sensor_bits()
+            if sensors != self._last_sensors:
+                self._last_sensors = sensors
+                if len(self._sensor_changes) >= self._max_sensor_changes:
+                    self._sensor_changes.popleft()
+                    self.sensor_changes_dropped += 1
+                self._sensor_changes.append(sensors)
+
+    def _sensor_bits(self):
+        return {name: as_bit(self._states.get(devices.sensor_interface(name)))
+                for name in devices.SENSORS}
+
+    def pending_sensor_changes(self):
+        """Sensor changes the supervision has not read yet (0 when it keeps up)."""
+        with self._lock:
+            return len(self._sensor_changes)
 
     def state(self, interface):
         with self._lock:
@@ -76,13 +108,17 @@ class GpioPlc:
             return fresh and as_bit(self._states.get(devices.PLC_CONNECTED)) == 1
 
     def getCapteur(self):  # noqa: N802 (name used by the supervision)
-        """Sensors and outputs, in the JSON format of AutomateConvoyeur.getCapteur()."""
+        """Sensors and outputs, in the JSON format of AutomateConvoyeur.getCapteur().
+
+        The sensors are the oldest change not read yet (see the module documentation), or the
+        current values when there is none; switch feedbacks and outputs are the current values.
+        """
         connected = self.connected
         with self._lock:
-            capteurs = {
-                name: as_bit(self._states.get(devices.sensor_interface(name)))
-                for name in devices.SENSORS
-            }
+            if self._sensor_changes:
+                capteurs = dict(self._sensor_changes.popleft())
+            else:
+                capteurs = self._sensor_bits()
             for name, interface in devices.FEEDBACK_NAMES.items():
                 capteurs[name] = as_bit(self._states.get(interface))
             actionneurs = {

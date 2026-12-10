@@ -12,6 +12,10 @@
     stations: [MR1, MR2]
     # Shuttles NAV_1 to NAV_<max_shuttle> may be chosen; 0 = the closest free one.
     max_shuttle: 3
+    # Shuttles on the conveyor: verify() refuses to start when the supervision tracks another
+    # number (a shuttle counted twice blocks the routes of the real one). 0: no check. J1 is run
+    # with one shuttle.
+    expected_shuttles: 1
     # TIMEOUT: longest time in each active state, then safety_monitor() goes to ERROR with
     # TIMEOUT_<STATE>. First values, to measure on the real cell: one pick and place at speed
     # scaling 0.05 is eleven motions and three gripper requests.
@@ -24,6 +28,9 @@
     # Longest trip given to envoyer_navette (timeout_s of the request); keep it below the
     # timeouts of CALLING_SHUTTLE and CIRCULATING.
     shuttle_trip_timeout_s: 90.0
+    # circulate_shuttle(): a released shuttle must leave its post (presence sensor off) within
+    # this time, or the supervision is holding it (its reason is given in the error).
+    shuttle_leave_timeout_s: 20.0
     # Wait for a service or an action server to appear.
     service_wait_s: 5.0
     # Longest answer of pick_place/check_ready (it waits up to 40 s for missing states).

@@ -34,6 +34,8 @@ Shuttles (team supervision, montrac_logique.py, same API as their montrac_ros_no
   troncons, navettes     std_msgs/String  JSON state of the sections and of the shuttles
   set_supervision        std_srvs/SetBool  true: the supervision drives the conveyor (default);
                                            false: it only tracks the shuttles (not in the document)
+  reset_tracking         std_srvs/Trigger  forget the tracked shuttles; they are found again on the
+                                           sensors they stand on (not in the document)
 
 While the supervision drives the conveyor, it rewrites the stops, indexers and switches every
 80 ms: the device services then refuse, instead of being overwritten without notice. Call
@@ -42,6 +44,11 @@ set_supervision false to drive the devices by hand.
 Both levels write through one object (GpioPlc), which alone publishes on
 gpio_controller/commands: the controller keeps only the last message, so two publishers would
 cancel each other's commands.
+
+The supervision follows each shuttle by the sensors it passes. It must see every sensor change:
+the GPIO states are therefore subscribed with a deep queue (states_queue_depth, 10 s at 50 Hz),
+and GpioPlc hands the changes to the supervision in order (see gpio_plc.py), so that a pause of
+the computer does not make it miss a shuttle and count it twice.
 """
 
 import json
@@ -57,6 +64,7 @@ from rclpy.node import Node
 from std_msgs.msg import Bool
 from std_msgs.msg import String
 from std_srvs.srv import SetBool
+from std_srvs.srv import Trigger
 
 from montrac_conveyor import devices
 from montrac_conveyor.gpio_plc import as_bit
@@ -75,14 +83,16 @@ class ConveyorNode(Node):
         state_period = self.declare_parameter('state_period', 0.1).value
         republish_period = self.declare_parameter('republish_period', 0.5).value
         link_timeout = self.declare_parameter('link_timeout', 1.0).value
+        # GPIO state messages kept while the node is busy: 500 = 10 s at 50 Hz (see the header).
+        states_queue_depth = self.declare_parameter('states_queue_depth', 500).value
         self._group = ReentrantCallbackGroup()
 
         self._commands = self.create_publisher(
             DynamicInterfaceGroupValues, f'{controller}/commands', 10)
         self.plc = GpioPlc(self._publish_commands, time.monotonic, link_timeout)
         self.create_subscription(
-            DynamicInterfaceGroupValues, f'{controller}/gpio_states', self._on_states, 10,
-            callback_group=self._group)
+            DynamicInterfaceGroupValues, f'{controller}/gpio_states', self._on_states,
+            states_queue_depth, callback_group=self._group)
 
         # Device level.
         self._sensor_pubs = {
@@ -113,6 +123,8 @@ class ConveyorNode(Node):
         self.supervision.demarrer()
         self.create_service(SetBool, 'set_supervision', self._set_supervision,
                             callback_group=self._group)
+        self.create_service(Trigger, 'reset_tracking', self._reset_tracking,
+                            callback_group=self._group)
         self._troncons = self.create_publisher(String, 'troncons', 10)
         self._navettes = self.create_publisher(String, 'navettes', 10)
         self.create_subscription(String, 'cmd/appel_navette', self._on_appel, 10,
@@ -126,6 +138,7 @@ class ConveyorNode(Node):
         # The controller keeps the last message; sending it again serves a controller restarted.
         self.create_timer(republish_period, self.plc.republish, callback_group=self._group)
         self._was_connected = None
+        self._dropped = 0
         self.get_logger().info(
             f'Conveyor interfaces on {self.get_namespace()}, controller {controller}, '
             f'supervision {"driving" if supervision else "tracking only"}.')
@@ -157,6 +170,14 @@ class ConveyorNode(Node):
             else:
                 self.get_logger().warning(
                     'No conveyor state, or PLC not connected: device topics paused.')
+        dropped = self.plc.sensor_changes_dropped
+        if dropped != self._dropped:
+            self._dropped = dropped
+            behind = self.plc.pending_sensor_changes()
+            self.get_logger().error(
+                f'The supervision fell more than {behind} sensor changes behind and some were '
+                'dropped: the shuttle tracking may be wrong (reset_tracking once the shuttles '
+                'stand still).')
         if connected:
             for name, pub in self._sensor_pubs.items():
                 pub.publish(Bool(data=as_bit(self.plc.state(devices.sensor_interface(name))) == 1))
@@ -198,6 +219,15 @@ class ConveyorNode(Node):
         response.success = True
         response.message = ('Supervision drives the conveyor.' if request.data else
                             'Supervision only tracks the shuttles; devices driven by hand.')
+        self.get_logger().info(response.message)
+        return response
+
+    def _reset_tracking(self, request, response):
+        before = sorted(self.supervision.get_snapshot_etat()['navettes'])
+        self.supervision.reset_navettes()
+        response.success = True
+        response.message = (f'Tracking reset (was: {", ".join(before) or "no shuttle"}); the '
+                            'shuttles are found again on the sensors they stand on.')
         self.get_logger().info(response.message)
         return response
 
