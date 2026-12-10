@@ -21,7 +21,8 @@ Yaskawa / Montrac" (version 3, 9/12/2026) with the same states, function names a
 |---|---|
 | `pge_orchestrator` | `machine.py` (state machine and safety monitor, no ROS), `orchestrator_node.py` (the functions over ROS 2, HMI services and state topic), `fake_cell.py` (fake Yaskawa and Montrac), configuration, launch, tests |
 | `pge_orchestrator_interfaces` | `StartCycle.srv` and `CycleState.msg`, for the HMI |
-| `pge_gazebo` | The whole cycle in Gazebo, in the twin's Room 315: one launch (`room315_cycle.launch.py`), the cube carried by the gripper and the shuttles (`cube_node`), `start_arm` |
+| `pge_gazebo` | The whole cycle in Gazebo, in the twin's Room 315: one launch (`room315_cycle.launch.py`), the cube carried by the gripper and the shuttles (`cube_node`) |
+| `pge_bringup` | The whole cycle on the real cell: one launch (`real_cell.launch.py`), also as a rehearsal without hardware |
 
 ## State machine
 
@@ -180,8 +181,8 @@ windows; `shuttles:=2` puts two shuttles on the rail (then set `expected_shuttle
 What the launch does, in order: the twin's room (`room_315_only`, without its own robots, its shuttle node off, no
 window), then the Montrac and the HC10 spawned into it (the commands of their READMEs with `start_gazebo:=false`),
 MoveIt on simulated time with the planning model of the arm in the twin, the pick and place server with the places
-of the twin, the cube, the orchestrator, `start_arm` (`start_point_queue_mode`, then `arm_controller` active), and the
-Gazebo window last, so that it draws every model.
+of the twin, the cube, the orchestrator, `start_arm.py` of `mfja_yaskawa_bringup` (`start_point_queue_mode`, then
+`arm_controller` active), and the Gazebo window last, so that it draws every model.
 
 - **Places of the twin.** In the twin, the right rail is not where the real cell has it relative to the arm: the
   shuttle at P1 is 0.31 m lower and about 0.3 m further away than the taught MR1, and P2 is on the other side of P1.
@@ -203,12 +204,92 @@ Gazebo window last, so that it draws every model.
 Run in the cloud (headless, 10/12/2026, real-time factor 0.5): YR1 → MR1 → loop → YR3, DONE 204 s after START (CALLING_SHUTTLE
 31 s, LOADING 77 s, CIRCULATING 34 s, UNLOADING 62 s), TCP errors under 0.4 mm, the cube taken at YR1, carried
 by the shuttle round the loop, taken at MR1 and put on YR3; then YR3 → MR1 → YR1, DONE after 236 s; then Stop in
-LOADING: ABORTED, the arm held, RESET.
+LOADING: ABORTED, the arm held, RESET. Run on Niel's laptop (10/12/2026, with both windows): YR1 → MR1 → loop → YR3,
+DONE 176 s after START (CALLING_SHUTTLE 15 s, LOADING 74 s, CIRCULATING 32 s, UNLOADING 56 s), the cube taken at YR1,
+put on the shuttle, taken back at MR1 and put on YR3.
 
-**Real cell:** the conveyor with `montrac_bringup` (`hardware:=real`, see [`montrac/`](../montrac/README.md)) and the
-right arm with the procedure of [`yaskawa/`](../yaskawa/mfja_yaskawa/README.md), then `pick_place_server` and the
-orchestrator as above. First check that the HC10 reaches the shuttle at P1 and P2 from the taught MR1 and MR2, run
-one shuttle on the conveyor, keep the speed scaling at 0.05 and the teach pendant in hand.
+### The real cell, in one launch
+
+`pge_bringup` starts the whole cycle on the real cell (right HC10, right Montrac, MoveIt, the pick and place server,
+the orchestrator) with one command, as `pge_gazebo` does in Gazebo. On the PC that drives the robots, build it in the
+`(pge)` shell of the root README ("Workspace on the PC that drives the robots"):
+
+```bash
+colcon build --symlink-install --packages-up-to pge_bringup --cmake-args -DBUILD_TESTING=OFF
+```
+
+Then three terminals:
+
+1. the micro-ROS agent, started as usual on that PC;
+2. the cell, in a normal terminal (not `pge_shell.sh`): MoveIt comes from the PC's own workspace, and ours is added
+   on top of it, as for the pick and place program:
+   ```bash
+   source ~/pge_ws/install/local_setup.bash
+   ros2 launch pge_bringup real_cell.launch.py plc_host:=<PLC address>
+   ```
+3. START and the state topic, as above.
+
+The only value to give is the address of the Montrac PLC (platform wiki; it is never stored in the repository).
+Nothing is given for the micro-ROS agent: MotoROS2, on the robot controller, connects to the agent at the address set
+in its own configuration, and the PC only runs the agent. While MotoROS2 is not seen, the launch says so every 15 s
+and what to check.
+
+In order, the launch starts:
+
+1. the right Montrac (`montrac_bringup`, `hardware:=real`): its PLC, and the team supervision driving the shuttles;
+2. `wait_motoros2.py` (`mfja_yaskawa_bringup`): waits until the joint states of MotoROS2 arrive, then prints the
+   joints and `robot_status`. The hardware interface of the arm reads zeros until then, so the arm comes after it;
+3. the right HC10 on ros2_control (`yaskawa_real.launch.py`, `arm_controller` inactive), MoveIt with the planning
+   model of the real cell, the pick and place server with the taught places (`montrac_cycle.yaml`, speed scaling
+   0.05), the orchestrator;
+4. `start_arm.py --stay` (`mfja_yaskawa_bringup`): steps 2 to 4 of the procedure of the Yaskawa README. It checks
+   that ros2_control reads the arm where MotoROS2 says it is (within 0.01 rad), calls `start_point_queue_mode` once
+   (servos on), then activates `arm_controller`: the arm holds its position. Any answer other than READY is printed
+   with its reason (key not on REMOTE, alarm, emergency stop) and the servos stay off: nothing is retried, so they
+   never come on later by themselves. The rest of the cell keeps running; remove the cause, then Ctrl+C and launch
+   again. `start_arm:=false` leaves this step to the operator.
+
+START once `arm_controller active: the arm holds its position and can move` is printed. **Ctrl+C** in terminal 2
+stops everything: the orchestrator cancels a pick and place in progress, the Montrac hardware closes every stop, and
+`start_arm.py` ends point-queue mode (`stop_traj_mode`, step 6 of the procedure) once ros2_control no longer sends
+points. The agent keeps running in terminal 1.
+
+| Argument | Default | |
+|---|---|---|
+| `plc_host` | none | Address of the Montrac PLC; needed unless `rehearsal:=true` |
+| `plc_port` | `502` | Modbus TCP port of the PLC |
+| `start_arm` | `true` | `false`: `arm_controller` stays inactive, point-queue mode and activation by hand |
+| `rviz` | `true` | RViz window of MoveIt |
+| `places_file` | `montrac_cycle.yaml` | Places of the arm (the taught ones by default) |
+| `rehearsal` | `false` | `true`: no hardware (below) |
+| `gui` | `false` | Gazebo window of the rehearsal |
+
+Before START on the real cell: the platform manager has agreed, the teach pendant is in hand with its emergency stop,
+the key is on REMOTE, the robot group is selected on the pendant (gripper), nobody is in the arm's reach, one shuttle is
+on the right Montrac and the cube is on the source spot. Before the first cycle, check that the HC10 reaches the
+shuttle at P1 and P2 from the taught MR1 and MR2, and keep the speed scaling at 0.05. A terminal with another
+`ROS_DOMAIN_ID` (left from a rehearsal) does not see MotoROS2: the launch warns about it.
+
+**Rehearsal** on a computer that is not connected to the robots (or with another `ROS_DOMAIN_ID`, since the mock arm has
+the names of the real one): the same launch and the same start-up, with the arm on mock hardware and its MotoROS2
+imitation, and the Montrac in Gazebo with one shuttle. Needs `montrac_gazebo`, MoveIt and `motoman_hc10_moveit_config`,
+as for the run with the mock arm above.
+
+```bash
+ros2 launch pge_bringup real_cell.launch.py rehearsal:=true
+```
+
+Checked in the cloud (10/12/2026, without windows):
+
+- rehearsal: `Cell ready` 8 s after the launch; YR1 → MR1 → loop → YR3, DONE 244 s after START (CALLING_SHUTTLE 18 s,
+  LOADING 108 s, CIRCULATING 37 s, UNLOADING 80 s);
+- real path, with stand-ins for the hardware (a Modbus server in place of the PLC, a node offering the point-queue
+  services and topics of MotoROS2) and the real hardware interface `motoros2_hw_interfaces`: the Montrac connected
+  at once, the launch waited for MotoROS2 with a reminder every 15 s, then started the arm; a refused
+  `start_point_queue_mode` (105, key not on REMOTE) left the servos off with that reason; accepted, the arm was read
+  where MotoROS2 put it (gap 0), held, and ran one pick and place YR1 → MR1 through the hardware interface; Ctrl+C
+  during a motion stopped the launch in 3 s, closed the 10 stops of the Montrac, and `stop_traj_mode` was accepted 1 s
+  later. Without the arm started, Ctrl+C stopped everything in 3 s.
 
 Ctrl+C on the orchestrator (or on its launch) cancels a running pick and place before the node stops; a shuttle on
 its way goes on to its target.
@@ -246,7 +327,7 @@ its way goes on to its target.
 
 ## Tests
 
-`colcon test --packages-select pge_orchestrator mfja_yaskawa_pick_place`:
+`colcon test --packages-select pge_orchestrator mfja_yaskawa_pick_place pge_gazebo pge_bringup`:
 
 - `pge_orchestrator/test/test_machine.py`: the machine with fake functions (calls and their order, the code of each
   failure, timeout and Stop interrupting a function, refused START, ERROR held until `handle_error` succeeds, two
@@ -260,6 +341,9 @@ its way goes on to its target.
   feedback, cancel within a stage, refusals, `check_ready`);
 - `pge_gazebo/test/test_cube_logic.py`: the cube of the Gazebo test (taken only with the TCP on it, follows the TCP,
   put on the shuttle's top plate, rides round the loop, taken back from the shuttle, put down elsewhere).
+- `pge_bringup/test/test_real_cell_launch.py`: the launch of the real cell refuses to start without the address of
+  the PLC, starts the Montrac then waits for MotoROS2, and the rehearsal starts the mock arm with the Montrac in
+  Gazebo.
 
 Runs with the mock arm and the Montrac in Gazebo (`shuttles:=1`):
 
@@ -282,8 +366,8 @@ Runs with the mock arm and the Montrac in Gazebo (`shuttles:=1`):
   cycle: CALLING_SHUTTLE 39 s (one more loop), CIRCULATING 35 s.
 
 10/12/2026, with `montrac_conveyor` 0.3.0, mock arm: full cycle PASSED (228.8 s: CALLING_SHUTTLE 9.9 s, LOADING
-107.7 s, CIRCULATING 30.4 s, UNLOADING 80.7 s). Then everything in Gazebo, in the twin's Room 315 (above). Next: the
-real cell; measure the time of each state and set the timeouts from it.
+107.7 s, CIRCULATING 30.4 s, UNLOADING 80.7 s). Then everything in Gazebo, in the twin's Room 315, and the launch of the
+real cell (above). Next: the real cell; measure the time of each state and set the timeouts from it.
 
 ## Limits
 

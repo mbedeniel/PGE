@@ -203,6 +203,9 @@ Real conveyor:
 ros2 launch montrac_bringup montrac.launch.py hardware:=real plc_host:=<PLC address>
 ```
 
+The launch of the whole real cell (`pge_bringup`, [orchestrator README](../orchestrator/README.md)) starts it the same
+way, with the right HC10, MoveIt and the orchestrator.
+
 Gazebo, conveyor alone (rails, three shuttles waiting at ST20, ST23 and ST4: red, blue, green; the view moves onto
 the rails once the window is up):
 

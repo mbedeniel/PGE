@@ -13,8 +13,8 @@ Started in this order:
      the shuttle poses, MoveIt with the planning model of the arm in the twin on simulated time
      (yaskawa_moveit.launch.py twin:=true use_sim_time:=true), the pick and place server with the
      places of the twin (mfja_yaskawa_pick_place/config/montrac_cycle_twin.yaml), the cube node,
-     the orchestrator, and start_arm (start_point_queue_mode, then arm_controller active, as the
-     operator does);
+     the orchestrator, and start_arm.py of mfja_yaskawa_bringup (start_point_queue_mode, then
+     arm_controller active, as the operator does);
   3. once the arm can move and the cube is in the world: the Gazebo window (gui:=true), looking at
      the right cell. It comes last so that it draws every model (a model spawned while the window
      starts is not drawn).
@@ -96,8 +96,8 @@ def _setup(context):
 
     world_up = _wait('wait_world', f'gz service -l 2>/dev/null | grep -q "^/world/{WORLD}/create$"',
                      180)
-    start_arm = Node(package='pge_gazebo', executable='start_arm', name='start_arm',
-                     arguments=['--namespace', ARM], output='screen')
+    start_arm = Node(package='mfja_yaskawa_bringup', executable='start_arm.py', name='start_arm',
+                     arguments=['--robot', 'right'], output='screen')
     in_world = ' && '.join(f'gz model --list 2>/dev/null | grep -q "{m}"'
                            for m in (ARM, 'montrac_right', arg('cube_name')))
     all_spawned = _wait('wait_models', in_world, 300)

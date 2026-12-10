@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>pge_gazebo</name>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <description>
     The J1 cycle in Gazebo, in the digital twin's Room 315: one launch for the right Montrac, the
     right HC10 with MoveIt and the pick and place server, the orchestrator, and a kinematic cube
@@ -13,7 +13,6 @@
 
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>control_msgs</exec_depend>
-  <exec_depend>controller_manager_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
@@ -23,7 +22,6 @@
   <exec_depend>mfja_yaskawa_gazebo</exec_depend>
   <exec_depend>mfja_yaskawa_pick_place</exec_depend>
   <exec_depend>montrac_gazebo</exec_depend>
-  <exec_depend>motoros2_interfaces</exec_depend>
   <exec_depend>moveit_msgs</exec_depend>
   <exec_depend>pge_orchestrator</exec_depend>
   <exec_depend>python3-yaml</exec_depend>

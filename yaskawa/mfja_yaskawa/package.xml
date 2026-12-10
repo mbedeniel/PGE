@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>mfja_yaskawa</name>
-  <version>0.10.0</version>
+  <version>0.11.0</version>
   <description>
     Metapackage of the MFJA Room 315 Yaskawa arms (HC10, HC10DT): description,
     bringup, Gazebo simulation and its hardware system, Montrac cycle and its action for the

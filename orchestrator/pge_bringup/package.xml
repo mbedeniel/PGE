@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>pge_bringup</name>
+  <version>0.1.0</version>
+  <description>
+    The J1 cycle on the real cell in one launch: the right HC10 through MotoROS2, the right
+    Montrac through its PLC, MoveIt, the pick and place server and the orchestrator. Also runs
+    as a rehearsal without hardware (mock arm, Montrac in Gazebo).
+  </description>
+  <maintainer email="ryan-niel.tayou-mbede@utoulouse.fr">Niel MBEDE</maintainer>
+  <license>Apache-2.0</license>
+
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>mfja_yaskawa_bringup</exec_depend>
+  <exec_depend>mfja_yaskawa_pick_place</exec_depend>
+  <exec_depend>montrac_bringup</exec_depend>
+  <exec_depend>pge_orchestrator</exec_depend>
+  <!-- Not declared, so that the PC of the robots builds without Gazebo and MoveIt: MoveIt and
+       motoman_hc10_moveit_config (yaskawa_moveit.launch.py), and montrac_gazebo (rehearsal:=true
+       only). -->
+
+  <test_depend>ament_index_python</test_depend>
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

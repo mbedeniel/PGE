@@ -9,7 +9,7 @@ install(
 )
 
 install(
-  PROGRAMS scripts/move_joint.py scripts/gripper.py
+  PROGRAMS scripts/move_joint.py scripts/gripper.py scripts/wait_motoros2.py scripts/start_arm.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

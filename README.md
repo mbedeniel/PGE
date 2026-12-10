@@ -69,13 +69,16 @@ Then, in the `(pge)` shell:
 vcs import --input src/PGE/pge_real_robots.repos src/
 git -C src/motoros2_hw_interfaces apply ../PGE/patches/motoros2_hw_interfaces/0001-declare-realtime-tools-and-trajectory-msgs-dependencies.patch
 rosdep check --from-paths src --ignore-src
-colcon build --symlink-install --packages-up-to mfja_yaskawa_bringup mfja_yaskawa_pick_place --cmake-args -DBUILD_TESTING=OFF
+colcon build --symlink-install --packages-up-to mfja_yaskawa_bringup mfja_yaskawa_pick_place pge_bringup --cmake-args -DBUILD_TESTING=OFF
 ```
 
 `rosdep check` only reports missing system packages. Those of `mfja_yaskawa_gazebo` (Gazebo, `ros_gz_*`) can be
 missing: that package is not built on this PC. MoveIt messages can be reported missing too: on this PC MoveIt
 comes from the PC's own workspace, and the Montrac cycle runs in the MoveIt terminal (Yaskawa README,
-"Montrac cycle on the right arm"). Every terminal used with the robots then starts with:
+"Montrac cycle on the right arm"), as does the launch of the whole real cell (`pge_bringup`, orchestrator README).
+The conveyor also needs `gpio_controllers`: `ros2 pkg prefix gpio_controllers` says whether it is installed (apt
+package `ros-jazzy-gpio-controllers`; installing it on that PC is for the platform manager to decide). Every other
+terminal used with the robots starts with:
 
 ```bash
 ~/pge_ws/src/PGE/pge_shell.sh
@@ -90,7 +93,7 @@ section "Real robots on ros2_control".
 | Path | Content |
 |---|---|
 | [`yaskawa/`](yaskawa/mfja_yaskawa/README.md) | Yaskawa HC10 / HC10DT: description, controllers, Gazebo simulation with the same ROS 2 interface as the real robots (MotoROS2), Montrac cycle on the right arm |
-| [`orchestrator/`](orchestrator/README.md) | Orchestrator of the J1 cycle: state machine calling the right Yaskawa (pick and place action) and the right Montrac (shuttle supervision), safety monitor (FAIL, TIMEOUT, ABORT), services and state topic for the HMI, fake cell for tests without hardware, the whole cycle in Gazebo in the twin's Room 315 (`pge_gazebo`) |
+| [`orchestrator/`](orchestrator/README.md) | Orchestrator of the J1 cycle: state machine calling the right Yaskawa (pick and place action) and the right Montrac (shuttle supervision), safety monitor (FAIL, TIMEOUT, ABORT), services and state topic for the HMI, fake cell for tests without hardware, the whole cycle in Gazebo in the twin's Room 315 (`pge_gazebo`) and on the real cell in one launch (`pge_bringup`) |
 | [`montrac/`](montrac/README.md) | Right Montrac on ros2_control: PLC hardware system, Gazebo hardware system, GPIO controller, device interfaces and the team's shuttle supervision, the same with the real conveyor and in simulation |
 | [`patches/mfja_3rd_floor_gz/`](patches/mfja_3rd_floor_gz/README.md) | Local fixes for the twin, kept as patches (Gazebo GUI started after the robots are spawned) |
 | [`patches/motoros2_hw_interfaces/`](patches/motoros2_hw_interfaces/README.md) | Local build fix for the MotoROS2 hardware interface |

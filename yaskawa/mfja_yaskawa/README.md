@@ -13,7 +13,7 @@ following the organisation of the MOTKIN example (course notes, ch. 22–23).
 |---|---|
 | `mfja_yaskawa` | Metapackage, this documentation |
 | `mfja_yaskawa_description` | Root files `robots/hc10_robot.urdf.xacro` and `robots/hc10dt_robot.urdf.xacro`, arm macros and meshes from Yaskawa's ROS 2 support package, `ros2_control/` (joints, real arms, mock hardware, gripper), `gazebo/` (gz_ros2_control), `show.launch.py` |
-| `mfja_yaskawa_bringup` | Controller configuration shared by all modes, launch with mock hardware (no simulator), launch of the real arms on ros2_control, scripts `move_joint.py` and `gripper.py` |
+| `mfja_yaskawa_bringup` | Controller configuration shared by all modes, launch with mock hardware (no simulator), launch of the real arms on ros2_control, MoveIt launch, scripts `move_joint.py`, `gripper.py`, `wait_motoros2.py` and `start_arm.py` |
 | `mfja_yaskawa_gazebo` | Gazebo launches (empty world or the running twin), cell file |
 | `mfja_yaskawa_gz_hardware` | Gazebo hardware system with the ros2_control interfaces of the real arms (C++ plugin loaded by gz_ros2_control) |
 | `mfja_yaskawa_motoros2_sim` | Imitation of the MotoROS2 interface in front of the simulated controllers |
@@ -310,6 +310,21 @@ After an emergency stop or a MotoROS2 alarm: deactivate `arm_controller`, call `
 `start_point_queue_mode`, then activate `arm_controller` again. MotoROS2 refuses a first point that is
 not the current position, so the arm cannot jump to an old command.
 
+Steps 1, 3 and 4 also exist as two scripts, used by the launch of the whole real cell (`pge_bringup`,
+[orchestrator README](../../orchestrator/README.md)) and by the Gazebo cycle:
+
+```bash
+ros2 run mfja_yaskawa_bringup wait_motoros2.py --robot right    # before the launch of step 2
+ros2 run mfja_yaskawa_bringup start_arm.py --robot right        # after it
+```
+
+`wait_motoros2.py` waits until `/yaskawa_RIGHT/joint_states` arrives (a reminder every 15 s of what to check), then
+prints the joints and `robot_status`. `start_arm.py` checks that the broadcaster's positions are those of MotoROS2
+(within 0.01 rad, the check of step 2), calls `start_point_queue_mode` once and, on READY only, activates
+`arm_controller`. Another answer is printed with its reason and nothing is retried, so the servos never come on later
+by themselves. With `--stay` it keeps running and, on Ctrl+C of its launch, calls `stop_traj_mode` once ros2_control
+no longer sends points (step 6).
+
 The control loop runs at 50 Hz (one MotoROS2 service call per cycle). If `write_stats` shows almost no
 failures, 100 Hz can be tried (`update_rate` in `config/yaskawa_controllers.yaml`, which also sets the
 simulation rate).
@@ -511,6 +526,9 @@ source ~/pge_ws/install/local_setup.bash
 ros2 run mfja_yaskawa_pick_place pick_place --gripper-only
 ros2 run mfja_yaskawa_pick_place pick_place --table YR1 --montrac MR1 --back YR1
 ```
+
+For the whole J1 cycle with the Montrac and the orchestrator, one launch starts the arm, MoveIt, the pick and place
+server, the conveyor and the orchestrator: `pge_bringup` ([orchestrator README](../../orchestrator/README.md)).
 
 Before the first real run: teach every pose used, check what the `init` request does (`gripper.start_request`,
 use `open` otherwise), make sure a shuttle is stopped at the chosen station, keep the speed scaling at 0.05 and
