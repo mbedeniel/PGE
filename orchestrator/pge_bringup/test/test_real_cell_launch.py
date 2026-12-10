@@ -23,6 +23,7 @@ from launch import LaunchContext
 from launch.actions import DeclareLaunchArgument
 from launch.actions import IncludeLaunchDescription
 from launch.actions import RegisterEventHandler
+from launch.utilities import perform_substitutions
 from launch_ros.actions import Node
 import pytest
 
@@ -67,9 +68,10 @@ def _included(actions):
 def test_arguments_and_no_address_by_default():
     declared = {a.name: a for a in _module().generate_launch_description().entities
                 if isinstance(a, DeclareLaunchArgument)}
-    assert set(declared) == {'plc_host', 'plc_port', 'start_arm', 'rviz', 'places_file',
-                             'rehearsal', 'gui'}
+    assert set(declared) == {'plc_host', 'plc_port', 'faulty_sensors', 'start_arm', 'rviz',
+                             'places_file', 'rehearsal', 'gui'}
     assert declared['plc_host'].default_value[0].text == ''
+    assert declared['faulty_sensors'].default_value[0].text == ''
     assert declared['rehearsal'].default_value[0].text == 'false'
 
 
@@ -85,6 +87,16 @@ def test_real_cell_starts_the_montrac_then_waits_for_motoros2():
     nodes = [a for a in actions if isinstance(a, Node)]
     assert [n.node_executable for n in nodes] == ['wait_motoros2.py']
     assert sum(isinstance(a, RegisterEventHandler) for a in actions) == 1
+
+
+def test_faulty_sensors_reach_the_montrac_launch():
+    _needs('montrac_bringup', 'mfja_yaskawa_bringup', 'pge_orchestrator')
+    actions = _setup(plc_host='plc.example', faulty_sensors='PS22,CPI8')
+    include = next(a for a in actions if isinstance(a, IncludeLaunchDescription))
+    context = LaunchContext()
+    arguments = {perform_substitutions(context, name): perform_substitutions(context, value)
+                 for name, value in include.launch_arguments}
+    assert arguments['faulty_sensors'] == 'PS22,CPI8'
 
 
 def test_rehearsal_starts_the_mock_arm_with_the_gazebo_montrac():

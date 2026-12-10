@@ -41,6 +41,10 @@ open, devices.SWITCH_APPROACHES), and applies the request once the switch is cle
 supervision, which waits for the position feedback of the switch before it opens the stop, then
 finds the shuttle at its next sensor and routes it again. Requests by hand (set_direction) are held
 the same way.
+
+Sensors listed as faulty (faulty_sensors, empty by default) are replaced by the layout of the
+conveyor: a section passed unseen gets a pulse of one of its sensors in the changes handed to the
+supervision (see faulty_sensors.py; on the real conveyor, the sensors of post P1 on 10/12/2026).
 """
 
 from collections import deque
@@ -49,6 +53,7 @@ import math
 import threading
 
 from montrac_conveyor import devices
+from montrac_conveyor.faulty_sensors import SensorSubstitution
 
 
 def side(value):
@@ -65,7 +70,7 @@ def as_bit(value):
 class GpioPlc:
 
     def __init__(self, publish, now, link_timeout_s=1.0, max_sensor_changes=1000,
-                 switch_clear_s=4.0):
+                 switch_clear_s=4.0, faulty_sensors=()):
         """publish(groups, names, values): sends the command table to the GPIO controller.
 
         groups is a list of GPIO names, names and values lists of lists (one per group).
@@ -76,6 +81,8 @@ class GpioPlc:
         of its stops open (see the module documentation). With the twin's geometry, a shuttle at
         0.2 m/s is clear of the switch 3.2 s after that moment (0.5 s more on the sensor, then
         0.55 m: stop to switch, switch, body of the shuttle); 4 s still covers 0.16 m/s.
+        faulty_sensors: names of sensors that do not work (faulty_sensors.py); ValueError for a
+        name the supervision does not know.
         """
         self._publish = publish
         self._now = now
@@ -94,6 +101,7 @@ class GpioPlc:
         self._held = {}         # switch requests kept until the switch is clear: interface -> value
         self._events = deque(maxlen=100)
         self.switch_requests_held = 0
+        self.substitution = SensorSubstitution(faulty_sensors)
         self.ip = 'ros2_control'   # shown by the supervision in place of the PLC address
 
     # --- states, from <ns>/gpio_controller/gpio_states -----------------------------------------
@@ -106,11 +114,13 @@ class GpioPlc:
             self._states_time = self._now()
             sensors = self._sensor_bits()
             if sensors != self._last_sensors:
+                previous = self._last_sensors
                 self._last_sensors = sensors
-                if len(self._sensor_changes) >= self._max_sensor_changes:
-                    self._sensor_changes.popleft()
-                    self.sensor_changes_dropped += 1
-                self._sensor_changes.append(sensors)
+                for change in self.substitution.changes(previous, sensors, self._events):
+                    if len(self._sensor_changes) >= self._max_sensor_changes:
+                        self._sensor_changes.popleft()
+                        self.sensor_changes_dropped += 1
+                    self._sensor_changes.append(change)
             self._update_busy_switches(self._states_time)
             released = self._release_held(self._states_time)
         if released:

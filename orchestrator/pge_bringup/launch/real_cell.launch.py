@@ -105,7 +105,8 @@ def _setup(context):
                     'its own domain (a terminal left from a rehearsal?).'))
         conveyor = _launch('montrac_bringup', 'montrac.launch.py',
                            {'hardware': 'real', 'plc_host': plc_host,
-                            'plc_port': arg('plc_port')})
+                            'plc_port': arg('plc_port'),
+                            'faulty_sensors': arg('faulty_sensors')})
         arm = _launch('mfja_yaskawa_bringup', 'yaskawa_real.launch.py', {'robot_model': 'hc10'})
 
     wait = Node(package='mfja_yaskawa_bringup', executable='wait_motoros2.py',
@@ -164,6 +165,9 @@ def generate_launch_description():
                                           'unless rehearsal:=true.'),
         DeclareLaunchArgument('plc_port', default_value='502',
                               description='Modbus TCP port of the Montrac PLC.'),
+        DeclareLaunchArgument('faulty_sensors', default_value='',
+                              description='Montrac sensors known not to work, for instance '
+                                          'PS22,CPI8 (montrac_bringup). Empty: none.'),
         DeclareLaunchArgument('start_arm', default_value='true',
                               description='true: start point-queue mode and activate '
                                           'arm_controller once the arm is read (the arm holds '

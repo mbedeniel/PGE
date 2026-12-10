@@ -215,8 +215,10 @@ ros2 launch montrac_bringup montrac.launch.py
 Real conveyor:
 
 ```bash
-ros2 launch montrac_bringup montrac.launch.py hardware:=real plc_host:=<PLC address>
+ros2 launch montrac_bringup montrac.launch.py hardware:=real plc_host:=<PLC address> faulty_sensors:=PS22,CPI8
 ```
+
+`faulty_sensors:=PS22,CPI8` only while the sensors of post P1 do not work ("First tests on the real conveyor" below).
 
 The launch of the whole real cell (`pge_bringup`, [orchestrator README](../orchestrator/README.md)) starts it the same
 way, with the right HC10, MoveIt and the orchestrator.
@@ -279,16 +281,32 @@ Results on 10/12/2026 (robot PC, `montrac_conveyor` 0.3.0, one shuttle):
 | MR2 (post P2, the one closer to the HC10) | Reached; at the post PS21 and CPI7 are on. The call came just as the shuttle passed ST20 open: A11 was held left (switch hold, logged), the shuttle did one more loop and was then sent right, without derailing |
 | MR1 (post P1, the next one) | The shuttle reaches the post, but **PS22 and CPI8 stay at 0 with it standing there**: the supervision still places it at P2 and the call times out |
 
-**Known problem of the real conveyor: the two sensors of post P1 (PS22, CPI8) do not see the shuttle** (to report to
-the platform manager; the team had noticed it). Until they are repaired:
+**Known problem of the real conveyor: the two sensors of post P1 (PS22, CPI8) do not see the shuttle** (the team
+reported it to the platform manager). Without anything more:
 
 - a shuttle left at P1 is invisible: at start-up the supervision finds no shuttle ("Aucune navette detectee") and
   nothing moves. Move it by hand onto the central loop;
 - a shuttle that leaves P2 goes through P1, unseen, and the supervision counts it again at PS24 as a new shuttle,
-  with a ghost left at P2; the ghost's reservation then holds the real shuttle at ST23 ("RESERVE T0_GAUCHE"). Call
-  `ros2 service call /conveyor/reset_tracking std_srvs/srv/Trigger` once the shuttle stands still;
-- calls to MR2 (P2) work, and the arm can be tried there, but the orchestrator's cycle, which releases the shuttle
-  after loading it, cannot run on the real conveyor before the repair.
+  with a ghost left at P2. The ghost then holds A12 for itself ("ATTENTE A12 (NAV_1)") and reserves T0_GAUCHE: the
+  real shuttle waits at ST20 or ST23 ("RESERVE T0_GAUCHE") and never comes back (orchestrator, 10/12/2026: the
+  cycle stopped in CIRCULATING with TRANSPORT_FAILED). Call
+  `ros2 service call /conveyor/reset_tracking std_srvs/srv/Trigger` once the shuttle stands still.
+
+Until they are repaired, launch with `faulty_sensors:=PS22,CPI8` (below): a shuttle leaving P2 is then followed
+through P1, and the cycle runs with MR2. MR1 still cannot be used: a shuttle stopped at P1 is not seen. Remove the
+argument once the sensors work again.
+
+**Faulty sensors replaced by the layout (`montrac_conveyor` 0.5.0).** A section whose sensors are all faulty is
+passed unseen, and the supervision follows a shuttle only to the next section. On this conveyor T6_OUEST (PS24) can
+only be reached through T1_P1, and T1_P1 only from T2_P2. So with `faulty_sensors:=PS22,CPI8` (launch argument of
+`montrac.launch.py` and of `real_cell.launch.py`, parameter of `conveyor_node`), when a shuttle has entered T2_P2
+and PS24 then rises, the sensor changes handed to the supervision get, just before that rise, a pulse of PS22: the
+supervision moves the shuttle into T1_P1, then into T6_OUEST, as if P1's sensors had worked; the team supervision is
+unchanged. The rule is found from the supervision's tables (`faulty_sensors.py`), not written for P1. Nothing is added
+at start-up, without a shuttle entering P2 (a sensor of PS24 going off and on again), or when a sensor listed as
+faulty is seen working (the node then says so). The device topics (`/conveyor/ps22`, ...) keep the real values, and
+each pulse added is logged (`PS22 added before PS24: ...`). Offline, with the team supervision: without the setting
+the shuttle leaving P2 is counted twice, with it the shuttle is followed into T6_OUEST (`test_faulty_sensors.py`).
 
 ## Tests
 

@@ -225,8 +225,9 @@ Then three terminals:
    on top of it, as for the pick and place program:
    ```bash
    source ~/pge_ws/install/local_setup.bash
-   ros2 launch pge_bringup real_cell.launch.py plc_host:=<PLC address>
+   ros2 launch pge_bringup real_cell.launch.py plc_host:=<PLC address> faulty_sensors:=PS22,CPI8
    ```
+   `faulty_sensors:=PS22,CPI8` as long as the sensors of post P1 do not work (below); start the cycle with MR2.
 3. START and the state topic, as above.
 
 The only value to give is the address of the Montrac PLC (platform wiki; it is never stored in the repository).
@@ -258,6 +259,7 @@ points. The agent keeps running in terminal 1.
 |---|---|---|
 | `plc_host` | none | Address of the Montrac PLC; needed unless `rehearsal:=true` |
 | `plc_port` | `502` | Modbus TCP port of the PLC |
+| `faulty_sensors` | none | Montrac sensors known not to work, for instance `PS22,CPI8` ([`montrac/`](../montrac/README.md)) |
 | `start_arm` | `true` | `false`: `arm_controller` stays inactive, point-queue mode and activation by hand |
 | `rviz` | `true` | RViz window of MoveIt |
 | `places_file` | `montrac_cycle.yaml` | Places of the arm (the taught ones by default) |
@@ -268,8 +270,9 @@ Before START on the real cell: the platform manager has agreed, the teach pendan
 the key is on REMOTE, the robot group is selected on the pendant (gripper), nobody is in the arm's reach, one shuttle is
 on the right Montrac and the cube is on the source spot. Before the first cycle, check that the HC10 reaches the shuttle
 at P1 and P2 from the taught MR1 and MR2, and keep the speed scaling at 0.05. On 10/12/2026 the two sensors of post P1
-(MR1) did not see the shuttle, so the supervision cannot follow a shuttle through P1 and counts it twice after it (see
-[`montrac/`](../montrac/README.md)): the cycle on the real conveyor waits for their repair. A terminal with another
+(MR1) did not see the shuttle: without `faulty_sensors:=PS22,CPI8` the supervision counts a shuttle leaving P2 twice
+and the cycle stops in CIRCULATING (see [`montrac/`](../montrac/README.md)); with it, the cycle runs with MR2, and MR1
+waits for the repair. A terminal with another
 `ROS_DOMAIN_ID` (left from a rehearsal) does not see MotoROS2: the launch warns about it.
 
 **Rehearsal** on a computer that is not connected to the robots (or with another `ROS_DOMAIN_ID`, since the mock arm has
@@ -344,8 +347,8 @@ its way goes on to its target.
 - `pge_gazebo/test/test_cube_logic.py`: the cube of the Gazebo test (taken only with the TCP on it, follows the TCP,
   put on the shuttle's top plate, rides round the loop, taken back from the shuttle, put down elsewhere).
 - `pge_bringup/test/test_real_cell_launch.py`: the launch of the real cell refuses to start without the address of
-  the PLC, starts the Montrac then waits for MotoROS2, and the rehearsal starts the mock arm with the Montrac in
-  Gazebo.
+  the PLC, starts the Montrac then waits for MotoROS2 and passes `faulty_sensors` to it, and the rehearsal starts the
+  mock arm with the Montrac in Gazebo.
 
 Runs with the mock arm and the Montrac in Gazebo (`shuttles:=1`):
 
@@ -369,7 +372,15 @@ Runs with the mock arm and the Montrac in Gazebo (`shuttles:=1`):
 
 10/12/2026, with `montrac_conveyor` 0.3.0, mock arm: full cycle PASSED (228.8 s: CALLING_SHUTTLE 9.9 s, LOADING
 107.7 s, CIRCULATING 30.4 s, UNLOADING 80.7 s). Then everything in Gazebo, in the twin's Room 315, and the launch of the
-real cell (above). Next: the real cell; measure the time of each state and set the timeouts from it.
+real cell (above).
+
+Real cell, 10/12/2026 evening (robot PC, `real_cell.launch.py`, one shuttle, START YR1 -> MR2 -> YR3): VERIFYING 0.1 s,
+CALLING_SHUTTLE 8.6 s (P2, CPI7), LOADING 99 s at speed scaling 0.05 (every motion done; the gripper did not close,
+to look into); CIRCULATING stopped after 20 s with TRANSPORT_FAILED: the shuttle left P2 and went through P1, whose
+sensors do not see it, and the supervision counted it twice (`faulty_sensors` above, `montrac_conveyor` 0.5.0). Before
+it, a START refused in VERIFYING with NOT_READY: the controller was in alarm (PULSE LIMIT), cleared on the teach
+pendant. Next: the whole cycle with `faulty_sensors:=PS22,CPI8`; measure the time of each state and set the timeouts
+from it.
 
 ## Limits
 

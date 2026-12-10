@@ -58,6 +58,10 @@ Each change of the supervision's view of a shuttle (section, sensor, target, dec
 A switch keeps its position while a shuttle may be on it (switch_clear_s after a shuttle passed
 one of its stops open, see gpio_plc.py): a request for it, from the supervision or by hand, is
 applied once it is clear, and the log says so.
+
+Sensors known to be broken can be listed (faulty_sensors, for instance "PS22,CPI8"; empty by
+default): a section passed unseen is then replaced by the layout of the conveyor
+(faulty_sensors.py), and each replacement is logged.
 """
 
 import json
@@ -77,6 +81,7 @@ from std_srvs.srv import SetBool
 from std_srvs.srv import Trigger
 
 from montrac_conveyor import devices
+from montrac_conveyor import faulty_sensors
 from montrac_conveyor import shuttle_log
 from montrac_conveyor.gpio_plc import as_bit
 from montrac_conveyor.gpio_plc import GpioPlc
@@ -103,6 +108,8 @@ class ConveyorNode(Node):
         # 25 s each on the real conveyor.
         self._call_timeout_s = self.declare_parameter('call_timeout_s', 120.0).value
         self._log_decisions = self.declare_parameter('log_decisions', True).value
+        # Sensors that do not work, "PS22,CPI8" (faulty_sensors.py); empty: none.
+        faulty = faulty_sensors.parse(self.declare_parameter('faulty_sensors', '').value)
         self._group = ReentrantCallbackGroup()
         # The state timer never runs twice at once (it keeps what it last logged).
         self._timer_group = MutuallyExclusiveCallbackGroup()
@@ -110,7 +117,13 @@ class ConveyorNode(Node):
         self._commands = self.create_publisher(
             DynamicInterfaceGroupValues, f'{controller}/commands', 10)
         self.plc = GpioPlc(self._publish_commands, time.monotonic, link_timeout,
-                           switch_clear_s=switch_clear_s)
+                           switch_clear_s=switch_clear_s, faulty_sensors=faulty)
+        for rule in self.plc.substitution.rules:
+            self.get_logger().warning(f'Faulty sensors: {rule.describe()}')
+        if self.plc.substitution.uncovered:
+            self.get_logger().warning(
+                f'Listed as faulty but not replaced: {", ".join(self.plc.substitution.uncovered)} '
+                '(their section has a working sensor, or no single way after it).')
         self.create_subscription(
             DynamicInterfaceGroupValues, f'{controller}/gpio_states', self._on_states,
             states_queue_depth, callback_group=self._group)

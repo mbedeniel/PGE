@@ -12,6 +12,10 @@ Starts, in the namespace of the conveyor (/conveyor):
 
 The address of the PLC is on the platform wiki; it is given here and never stored in the
 repository. The real conveyor is chosen only with hardware:=real.
+
+faulty_sensors:=PS22,CPI8 lists sensors known not to work (on the real conveyor on 10/12/2026,
+the sensors of post P1): the supervision then follows a shuttle through their section by the
+layout of the conveyor (montrac_conveyor, faulty_sensors.py). Empty by default.
 """
 
 import os
@@ -54,9 +58,11 @@ def _launch_setup(context):
     controllers = os.path.join(
         get_package_share_directory('montrac_bringup'), 'config', 'montrac_controllers.yaml')
 
+    faulty = arg('faulty_sensors')
     return [
         LogInfo(msg=f'Montrac ({hardware}) in namespace /{namespace}, supervision '
-                    + ('driving' if _as_bool(arg('supervision')) else 'tracking only')),
+                    + ('driving' if _as_bool(arg('supervision')) else 'tracking only')
+                    + (f', faulty sensors {faulty}' if faulty else '')),
         Node(
             package='robot_state_publisher',
             executable='robot_state_publisher',
@@ -84,7 +90,8 @@ def _launch_setup(context):
             executable='conveyor_node',
             namespace=namespace,
             output='screen',
-            parameters=[{'supervision': _as_bool(arg('supervision'))}],
+            parameters=[{'supervision': _as_bool(arg('supervision')),
+                         'faulty_sensors': faulty}],
         ),
     ]
 
@@ -102,5 +109,8 @@ def generate_launch_description():
         DeclareLaunchArgument('supervision', default_value='true',
                               description='true: the shuttle supervision drives the conveyor; '
                                           'false: it only tracks the shuttles.'),
+        DeclareLaunchArgument('faulty_sensors', default_value='',
+                              description='Sensors known not to work, for instance PS22,CPI8 '
+                                          '(montrac_conveyor, faulty_sensors.py). Empty: none.'),
         OpaqueFunction(function=_launch_setup),
     ])
