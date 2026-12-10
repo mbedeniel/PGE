@@ -297,18 +297,25 @@ class Orchestrator(Node):
             if section is None:
                 return self._fail(f'circulate_shuttle: unknown station {station}.')
             if self._section_of(nav) == section:
-                # Departure seen on the presence sensor of the post, not on the tracking: the
-                # shuttle must really have left before it is called back.
+                # Called back only once it has left, on both sides: the post sensor is off (the
+                # shuttle really left) and the supervision places it in the next section. Called
+                # back while still tracked at the post, the supervision takes it as arrived and
+                # counts it as a new shuttle at its next sensor.
                 sensor = POST_SENSORS[section]
+
+                def has_left(sensor=sensor, section=section):
+                    return self._sensors.get(sensor) is False and self._section_of(nav) != section
+
                 self.liberer_pub.publish(String(data=nav))
                 self.machine.inform(f'{nav} released at {station}: it leaves the post.')
-                if not self._wait(lambda: self._sensors.get(sensor) is False,
-                                  self.leave_timeout_s):
+                if not self._wait(has_left, self.leave_timeout_s):
                     if self.machine.stop_requested.is_set():
                         return False
+                    where = 'on the post' if self._sensors.get(sensor) else 'off the post'
                     return self._fail(
-                        f'{nav} released at {station} but still on the post ({sensor}) after '
-                        f'{self.leave_timeout_s:.0f} s; supervision: {self._decision(nav)}.')
+                        f'{nav} released at {station} but not seen leaving after '
+                        f'{self.leave_timeout_s:.0f} s: sensor {sensor} {where}; '
+                        f'supervision: {self._decision(nav)}.')
             ok, _ = self._send_shuttle(nav, station)
             if not ok:
                 return False

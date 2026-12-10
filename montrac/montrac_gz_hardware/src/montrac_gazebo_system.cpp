@@ -134,8 +134,19 @@ CallbackReturn MontracGazeboSystem::on_init(
 }
 
 hardware_interface::return_type MontracGazeboSystem::read(
-  const rclcpp::Time & /*time*/, const rclcpp::Duration & /*period*/)
+  const rclcpp::Time & /*time*/, const rclcpp::Duration & period)
 {
+  // Called once per controller update with the simulated time since the previous one: the
+  // conveyor moves here, with the commands given by the previous update (as with the PLC).
+  if (first_read_) {
+    first_read_ = false;
+  } else {
+    rail_->step(period.seconds());
+  }
+  for (const auto & event : rail_->take_events()) {
+    RCLCPP_WARN(nh_->get_logger(), "Montrac: %s.", event.c_str());
+  }
+
   for (const auto & binding : stops_) {
     set_state(binding.interface, rail_->stop_release(binding.index));
   }
@@ -158,8 +169,11 @@ hardware_interface::return_type MontracGazeboSystem::read(
 }
 
 hardware_interface::return_type MontracGazeboSystem::write(
-  const rclcpp::Time & /*time*/, const rclcpp::Duration & period)
+  const rclcpp::Time & /*time*/, const rclcpp::Duration & /*period*/)
 {
+  // Called at every Gazebo step (before the physics) with the time since the last controller
+  // update, not since the last write(): the conveyor is not advanced here (see read()). The
+  // shuttle models are moved here because the world can only be changed before the physics.
   // Commands not yet given are NaN: the simulation then keeps the PLC defaults (stops closed,
   // indexers released, switches where they are).
   for (const auto & binding : stops_) {
@@ -172,10 +186,6 @@ hardware_interface::return_type MontracGazeboSystem::write(
     rail_->set_switch_request(binding.index, get_command<double>(binding.interface));
   }
 
-  rail_->step(period.seconds());
-  for (const auto & event : rail_->take_events()) {
-    RCLCPP_WARN(nh_->get_logger(), "Montrac: %s.", event.c_str());
-  }
   move_shuttle_models();
   return hardware_interface::return_type::OK;
 }

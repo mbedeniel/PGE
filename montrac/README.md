@@ -95,6 +95,15 @@ shuttle node and its `set_pose` service calls. The Gazebo description adds one j
 gz_ros2_control plugin starts its controller_manager only for a model with at least one joint that is not fixed
 (comment in `gazebo/montrac_gazebo.urdf.xacro`).
 
+**The shuttles run at their speed in Gazebo (`montrac_gz_hardware` 0.2.0).** gz_ros2_control calls `write()` at every
+Gazebo step (1 ms), each time with the time since the last controller update, and `read()` and the controllers every
+20 ms (50 Hz). Version 0.1.0 advanced the conveyor in `write()` by that time: 1 + 2 + ... + 20 ms for 20 ms of
+simulated time, so the shuttles ran 10.5 times too fast (2.1 m/s instead of 0.2), a switch turned in 0.1 s and a
+sensor stayed on about 50 ms. The conveyor now advances in `read()`, once per update, by the controller period;
+`write()` gives the commands and moves the shuttle models (the world can only be changed before the physics step).
+Seen on 10/12/2026: a shuttle reached MR1 1.7 s after the call. In a Gazebo run of the orchestrator's cycle without
+window (fake arm), the shuttle's loop from MR1 back to MR1 took 3.5 s with 0.1.0 and 35 s with 0.2.0.
+
 What comes from the twin and what is new:
 
 | From the twin (unchanged) | New here, and why |
@@ -131,10 +140,11 @@ offers the API of their `montrac_ros_node.py` under the same names; their Tk HMI
 **No sensor change is lost.** The supervision follows a shuttle from section to section by the sensors it passes
 (each stays on about 0.5 s at 0.2 m/s) and reads them every 80 ms. On 10/12/2026, in Gazebo with MoveIt and RViz on a
 laptop, one shuttle was counted twice (NAV_1 and NAV_2) after 11 minutes of circulation, and the orchestrator's cycle
-then failed: the phantom held a section the real shuttle needed. Cause: the computer paused for 1 to 3 s now and then;
-a shuttle passed a sensor during a pause, and at the next sensor, two sections further, the supervision took it for a
-new shuttle. Reproduced offline (the team supervision on the rail simulation, with pauses), then fixed without
-touching the team code:
+then failed: the phantom held a section the real shuttle needed. A shuttle passed a sensor between two reads, and at
+the next sensor, two sections further, the supervision took it for a new shuttle. In that run the shuttles were ten
+times too fast (sensors on for about 50 ms, see above); at the real speed, a pause of the computer of 1 to 3 s does
+the same. Reproduced offline (the team supervision on the rail simulation, with pauses, and with the Gazebo timing of
+0.1.0), then fixed without touching the team code:
 
 - `GpioPlc` records every change of the sensors and hands them to the supervision one per read, oldest first: after a
   pause the supervision replays what it missed, in order (`gpio_plc.py`);
@@ -143,7 +153,8 @@ touching the team code:
   behind, the oldest changes are dropped and the node logs an error.
 
 Offline, with 30 to 40 pauses of 1 to 3 s in 12 minutes, the tracking failed in 6 runs out of 6 before the fix and
-stayed right in 6 out of 6 after it; with the queue of 10 instead of 500, it still failed in 5 out of 6.
+stayed right in 6 out of 6 after it; with the queue of 10 instead of 500, it still failed in 5 out of 6. With the
+Gazebo timing of 0.1.0, a second shuttle appeared in 3 runs out of 3 before the fix and in none after it.
 
 **No address in the repository.** `plc_host` has no default and is given at launch; the address is on the platform
 wiki.
@@ -236,7 +247,8 @@ to 3 shuttles:
   it crosses the short side A12–A1: ST1 stays open, so it reaches A1 while A1 is still turning. Tracking also lags: a
   shuttle that has passed PS20 and A11 is still counted in T0_DROITE until PS23 sees it;
 - **sending one shuttle to MR1, then another to MR2** (the orchestrator's case): works with one or two shuttles; with
-  three, it fails in Gazebo as in the offline runs (MR2 times out, or a shuttle derails at A11);
+  three, it fails in Gazebo as in the offline runs (MR2 times out, or a shuttle derails at A11). These Gazebo runs
+  were made with `montrac_gz_hardware` 0.1.0, shuttles ten times too fast: to run again;
 - **two or three shuttles, longer runs:** the tracking loses shuttles. A stop opened for one shuttle lets the one following it pass
   too. Because ST1 is always open, a shuttle can enter a post section that is already occupied (rule 3 checks A1, not
   the section after it). The supervision then waits or turns a switch under the wrong shuttle.

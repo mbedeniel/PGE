@@ -41,9 +41,12 @@ using CallbackReturn = rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface
  * the same GPIOs (ros2_control/montrac_io.xacro of montrac_description), so that the controllers
  * and everything above them are the same in simulation and on the real conveyor.
  *
- * The behaviour of the conveyor is computed by RailSimulation (no ROS, no Gazebo): write() gives
- * it the commands and advances it by the controller period; read() returns the sensors and the
- * switch positions. write() also moves the shuttle models of the world to the simulated places.
+ * The behaviour of the conveyor is computed by RailSimulation (no ROS, no Gazebo). read(), once
+ * per controller update, advances it by the controller period and returns the sensors and the
+ * switch positions; write() gives it the commands and moves the shuttle models of the world to
+ * the simulated places. The simulation is not advanced in write(): gz_ros2_control calls write()
+ * at every Gazebo step (1 ms), each time with the time since the last controller update, so
+ * adding up those periods made the shuttles about ten times too fast (step 1 ms, update 50 Hz).
  *
  * GPIOs, recognised by their interfaces:
  *   stop      command and state "release"   (1 let pass, 0 stop)
@@ -84,6 +87,7 @@ private:
   void move_shuttle_models();
 
   std::unique_ptr<RailSimulation> rail_;
+  bool first_read_{true};  // the first period counts from the start of Gazebo: not simulated
   sim::EntityComponentManager * ecm_{nullptr};
   std::vector<sim::Entity> shuttle_entities_;
   std::vector<bool> shuttle_missing_reported_;

@@ -26,6 +26,10 @@ For the HMI and the tests: the orchestrator runs against it exactly as against t
                                           trip_s seconds after the call, while the supervision
                                           drives
   /conveyor/cmd/liberer_navette           topic String: the shuttle leaves its post after leave_s
+                                          (post sensor off), and the tracking places it in the
+                                          next section next_sensor_s later; called back before,
+                                          the trip fails, as the real supervision would then
+                                          count it twice
   /conveyor/navettes                      topic String: JSON state of the shuttles
   /conveyor/ps22, ps21, ps2, ps3          topics Bool: presence sensors of the posts P1 to P4
   /conveyor/set_supervision               service SetBool
@@ -71,6 +75,7 @@ class Shuttle:
         self.section = section
         self.target = None
         self.remaining = 0.0
+        self.off_post = False  # released, off its post sensor, still tracked at the post
 
     def state(self):
         arrived = self.target is not None and self.section == self.target
@@ -92,6 +97,7 @@ class FakeCell(Node):
         self.declare_parameter('stage_s', 0.2)
         self.declare_parameter('trip_s', 1.0)
         self.declare_parameter('leave_s', 0.5)
+        self.declare_parameter('next_sensor_s', 0.5)
         self.places = list(self.declare_parameter(
             'places', ['YR1', 'YR2', 'YR3', 'MR1', 'MR2']).value)
         self.period = 0.1
@@ -138,11 +144,18 @@ class FakeCell(Node):
             for shuttle in self.shuttles.values():
                 if self.supervision and shuttle.remaining > 0.0:
                     shuttle.remaining -= self.period
-                    if shuttle.remaining <= 0.0:
+                    if shuttle.remaining > 0.0:
+                        continue
+                    lag = self.value('next_sensor_s')
+                    if shuttle.target is None and not shuttle.off_post and lag > 0.0:
+                        shuttle.off_post = True
+                        shuttle.remaining = lag
+                    else:
                         shuttle.section = shuttle.target or AFTER_RELEASE.get(
                             shuttle.section, 'T0_GAUCHE')
+                        shuttle.off_post = False
             states = [s.state() for s in self.shuttles.values()]
-            occupied = {s.section for s in self.shuttles.values()}
+            occupied = {s.section for s in self.shuttles.values() if not s.off_post}
         self.navettes_pub.publish(String(data=json.dumps({'count': len(states),
                                                           'navettes': states})))
         for section, pub in self.sensor_pubs.items():
@@ -158,6 +171,11 @@ class FakeCell(Node):
             if shuttle is None:
                 response.success = False
                 response.message = f'{nav} introuvable'
+                return response
+            if shuttle.off_post and shuttle.section == target:
+                response.success = False
+                response.message = (f'{nav} called back while leaving {target}: the supervision '
+                                    'still tracks it there (it would count it twice)')
                 return response
             shuttle.target = target
             shuttle.remaining = 0.0 if shuttle.section == target else self.value('trip_s')

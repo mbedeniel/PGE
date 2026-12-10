@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>pge_orchestrator</name>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
   <description>
     Orchestrator of the J1 cycle of the PGE cell: state machine calling the pick and place action
     of the right Yaskawa and the shuttle supervision of the right Montrac, with a background safety

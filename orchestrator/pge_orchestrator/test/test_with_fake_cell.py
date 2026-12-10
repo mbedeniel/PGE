@@ -210,7 +210,19 @@ def test_a_released_shuttle_that_stays_on_the_post():
         cell.wait_state('ERROR')
         assert (cell.last.error_code, cell.last.error_state) == \
             ('TRANSPORT_FAILED', 'CIRCULATING'), cell.last.message
-        cell.wait(lambda: 'still on the post (PS22)' in cell.last.message, 'reason')
+        cell.wait(lambda: 'sensor PS22 on the post' in cell.last.message, 'reason')
         assert 'supervision: NAV_1 on T1_P1' in cell.last.message
+    finally:
+        cell.close()
+
+
+def test_called_back_once_the_supervision_saw_it_leave():
+    """Off its post sensor but still tracked at MR1 for 1.5 s: the call back waits (else the
+    fake cell refuses it, as the real supervision would count the shuttle twice)."""
+    cell = Cell(fake=[Parameter('next_sensor_s', value=1.5)])
+    try:
+        assert cell.start().success
+        cell.wait(lambda: 'DONE' in cell.states and cell.last.state == 'IDLE', 'end of the cycle')
+        assert 'ERROR' not in cell.states
     finally:
         cell.close()

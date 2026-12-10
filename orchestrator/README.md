@@ -43,7 +43,7 @@ Every state calls one function; the boolean it returns chooses the transition.
 | `verify() -> bool` | `pick_place/check_ready` of the arm; `envoyer_navette` available, conveyor states fresh (post sensors, `navettes`), as many tracked shuttles as `expected_shuttles` (a shuttle counted twice blocks the routes), the chosen one detected |
 | `call_shuttle(shuttle: int, station: str) -> bool` | `envoyer_navette(NAV_<shuttle>, station)`; with `shuttle` 0 the supervision picks the closest free shuttle and the orchestrator keeps its number for the rest of the cycle |
 | `pick_place(pick_station: str, place_station: str) -> bool` | Goal of the action `pick_place`; true when the result is a success |
-| `circulate_shuttle(shuttle: int, stations: list[str]) -> bool` | For each station: if the shuttle is already there, `cmd/liberer_navette` and wait until the presence sensor of the post goes off (`shuttle_leave_timeout_s`), then `envoyer_navette` to the station. `[station]` makes the full loop |
+| `circulate_shuttle(shuttle: int, stations: list[str]) -> bool` | For each station: if the shuttle is already there, `cmd/liberer_navette` and wait until it has left (`shuttle_leave_timeout_s`): presence sensor of the post off and `navettes` placing it in the next section; then `envoyer_navette` to the station. `[station]` makes the full loop |
 | `report_done() -> bool` | End of the cycle on the state topic |
 | `handle_error(code: str) -> bool` | Safe stop (below), cause on the state topic, then true once the operator pressed RESET |
 
@@ -77,13 +77,33 @@ In `/orchestrator` (namespace of the launch file):
 | `reset` | service `std_srvs/srv/Trigger` | RESET in ERROR, accepted once the cell is stopped |
 | `state` | topic `pge_orchestrator_interfaces/msg/CycleState` | `state`, `function` (with its arguments), the cycle parameters, `error_code`, `error_state`, `message` for the operator; at each change and every second; reliable, transient local, depth 10: subscribe with the same QoS so that no state is missed (DONE is followed by IDLE within a millisecond), and a new HMI gets the last states at once |
 
+States, in a terminal of their own:
+
 ```bash
-ros2 service call /orchestrator/start pge_orchestrator_interfaces/srv/StartCycle \
-    "{shuttle: 0, source: YR1, station: MR1, destination: YR3}"
-ros2 topic echo /orchestrator/state
+ros2 topic echo /orchestrator/state pge_orchestrator_interfaces/msg/CycleState
+```
+
+START:
+
+```bash
+ros2 service call /orchestrator/start pge_orchestrator_interfaces/srv/StartCycle "{shuttle: 0, source: YR1, station: MR1, destination: YR3}"
+```
+
+Stop, only to interrupt a cycle:
+
+```bash
 ros2 service call /orchestrator/stop std_srvs/srv/Trigger
+```
+
+RESET, once the state is ERROR:
+
+```bash
 ros2 service call /orchestrator/reset std_srvs/srv/Trigger
 ```
+
+Give the type to `ros2 topic echo`, as above: without it, the command asks the ROS 2 daemon, and a daemon started
+before the nodes (or in another environment) answers "Could not determine the type". `ros2 daemon stop` also clears
+it.
 
 Names of the places: `YR<n>` = table spot n of the Yaskawa Right (`config/montrac_cycle.yaml` of
 `mfja_yaskawa_pick_place`), `MR<n>` = station n of the Montrac Right, at post P<n> of the conveyor (`STATIONS` in
@@ -98,7 +118,9 @@ colcon build --symlink-install --packages-up-to pge_orchestrator mfja_yaskawa_pi
 ```
 
 **Without hardware, for the HMI:** the fake cell offers the interfaces of the arm and of the conveyor (same names,
-same types); a pick and place takes about 2 s and a shuttle trip 1 s.
+same types); a pick and place takes about 2 s and a shuttle trip 1 s. A released shuttle leaves its post after
+`leave_s` (0.5 s) and the tracking places it in the next section `next_sensor_s` (0.5 s) later, as the supervision
+does at the next sensor.
 
 ```bash
 ros2 launch pge_orchestrator orchestrator.launch.py fake_cell:=true
@@ -131,13 +153,15 @@ ros2 launch pge_orchestrator orchestrator.launch.py
 ```
 
 Then START as above, and watch the state topic, RViz (the arm and the cube of the planning scene) and
-`ros2 topic echo /conveyor/navettes` (the shuttle). At speed scaling 0.05 one pick and place takes a few minutes.
+`ros2 topic echo /conveyor/navettes std_msgs/msg/String` (the shuttle). At speed scaling 0.05 one pick and place
+takes a few minutes; in Gazebo the shuttle takes up to about 35 s to reach MR1 and 35 s for the loop back to it.
 `gui:=false` runs Gazebo without its window: with MoveIt and RViz as well, the window loads the computer, and the
 first run (10/12/2026) paused for 1 to 3 s now and then. Leave it out to watch the shuttle in Gazebo.
 
-Before START, `ros2 topic echo --once /conveyor/navettes` should show one shuttle (`count: 1`). If it shows more,
-call `ros2 service call /conveyor/reset_tracking std_srvs/srv/Trigger`: the shuttle is found again at its next
-sensor. The orchestrator checks it too (`expected_shuttles`) and refuses to start otherwise.
+Before START, `ros2 topic echo --once /conveyor/navettes std_msgs/msg/String` should show one shuttle
+(`count: 1`). If it shows more, call `ros2 service call /conveyor/reset_tracking std_srvs/srv/Trigger`: the shuttle
+is found again at its next sensor. The orchestrator checks it too (`expected_shuttles`) and refuses to start
+otherwise.
 
 **Real cell:** the conveyor with `montrac_bringup` (`hardware:=real`, see [`montrac/`](../montrac/README.md)) and the
 right arm with the procedure of [`yaskawa/`](../yaskawa/mfja_yaskawa/README.md), then `pick_place_server` and the
@@ -172,8 +196,11 @@ its way goes on to its target.
   the cube was grasped or stayed on the shuttle.
 - **The Montrac is checked on its sensors, not only on its tracking.** The supervision's tracking can be wrong (a
   shuttle counted twice): `verify()` compares the number of tracked shuttles with `expected_shuttles`, and
-  `circulate_shuttle()` waits for the post sensor to go off before calling the shuttle back. A failed trip reports
-  what the supervision says about the shuttle (section and decision, from `navettes`), which tells why it waits.
+  `circulate_shuttle()` calls a released shuttle back only when the post sensor is off and the supervision has seen
+  it in the next section: called back while still tracked at the post (about 3 s at 0.2 m/s, until the next
+  sensor), the supervision takes it as arrived at once and counts it as a new shuttle at its next sensor. A failed
+  trip reports what the supervision says about the shuttle (section and decision, from `navettes`), which tells why
+  it waits.
 
 ## Tests
 
@@ -185,15 +212,27 @@ its way goes on to its target.
 - `pge_orchestrator/test/test_with_fake_cell.py`: the orchestrator node against the fake cell through the HMI
   services and the state topic (full cycle, refused START, Stop during LOADING then RESET with the stops closed and
   the supervision restored, arm not ready, shuttle failure, unloading failure, timeout of LOADING, two shuttles
-  tracked for one expected, a released shuttle that stays on its post);
+  tracked for one expected, a released shuttle that stays on its post, a released shuttle called back only once the
+  tracking has seen it leave);
 - `mfja_yaskawa_pick_place/test/test_server.py`: the action server with a stand-in for the motions (goals,
   feedback, cancel within a stage, refusals, `check_ready`).
 
-First run with the mock arm and the Montrac in Gazebo (10/12/2026, `shuttles:=1`): VERIFYING, CALLING_SHUTTLE (1 s)
-and LOADING (108 s, every motion checked) passed; CIRCULATING failed with TRANSPORT_FAILED after 90 s, because the
-supervision tracked one shuttle twice (see "No sensor change is lost" in [`montrac/`](../montrac/README.md), fixed in
-`montrac_conveyor` 0.2.0). To run again; then on the real cell; measure the time of each state and set the timeouts
-from it.
+Runs with the mock arm and the Montrac in Gazebo (`shuttles:=1`):
+
+- 10/12/2026, first run: VERIFYING, CALLING_SHUTTLE (1 s) and LOADING (108 s, every motion checked) passed;
+  CIRCULATING failed with TRANSPORT_FAILED after 90 s, because the supervision tracked one shuttle twice (see "No
+  sensor change is lost" in [`montrac/`](../montrac/README.md), fixed in `montrac_conveyor` 0.2.0);
+- 10/12/2026, with `montrac_conveyor` 0.2.0: one shuttle tracked, MR1 reached in 1.7 s, which is ten times too fast:
+  the Gazebo system moved the shuttles at 2.1 m/s (fixed in `montrac_gz_hardware` 0.2.0, see
+  [`montrac/`](../montrac/README.md)). Stopped in LOADING by a Stop sent right after START: ABORTED, safe stop and
+  RESET as expected;
+- offline (rail simulation), the next step would have failed: `circulate_shuttle` called the shuttle back as
+  soon as the post sensor went off, while the supervision still placed it at the post (3 s at 0.2 m/s); it then took
+  it as arrived at once and counted it as a second shuttle at its next sensor. Fixed in `pge_orchestrator` 0.3.0 (the
+  call back waits for both); a Gazebo run without window, with the fake cell for the arm, then went through the whole
+  cycle: CALLING_SHUTTLE 36 s, CIRCULATING 35 s.
+
+To run again with the mock arm; then on the real cell; measure the time of each state and set the timeouts from it.
 
 ## Limits
 

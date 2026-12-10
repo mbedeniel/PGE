@@ -18,7 +18,8 @@
     expected_shuttles: 1
     # TIMEOUT: longest time in each active state, then safety_monitor() goes to ERROR with
     # TIMEOUT_<STATE>. First values, to measure on the real cell: one pick and place at speed
-    # scaling 0.05 is eleven motions and three gripper requests.
+    # scaling 0.05 is eleven motions and three gripper requests; in Gazebo at 0.2 m/s (one
+    # shuttle), CALLING_SHUTTLE took up to 36 s and CIRCULATING 35 s.
     timeout_s:
       verifying: 60.0
       calling_shuttle: 120.0
@@ -28,8 +29,9 @@
     # Longest trip given to envoyer_navette (timeout_s of the request); keep it below the
     # timeouts of CALLING_SHUTTLE and CIRCULATING.
     shuttle_trip_timeout_s: 90.0
-    # circulate_shuttle(): a released shuttle must leave its post (presence sensor off) within
-    # this time, or the supervision is holding it (its reason is given in the error).
+    # circulate_shuttle(): a released shuttle must leave its post within this time (presence
+    # sensor off and the supervision placing it in the next section: 4 s in Gazebo), or the
+    # supervision is holding it (its reason is given in the error).
     shuttle_leave_timeout_s: 20.0
     # Wait for a service or an action server to appear.
     service_wait_s: 5.0
