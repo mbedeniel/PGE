@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Right cell · Room 315 | PGE HMI</title>
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/app.css" />
+    <script type="module" src="js/main.js"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="top-bar">
+        <div class="top-bar-start">
+          <h1 class="brand-title">Room 315 · Right cell</h1>
+          <nav class="top-nav" role="tablist" aria-label="Views">
+            <button type="button" role="tab" class="nav-tab" id="tab-cell" aria-selected="true" aria-controls="panel-cell">Cell</button>
+            <button type="button" role="tab" class="nav-tab" id="tab-connection" aria-selected="false" aria-controls="panel-connection" tabindex="-1">Connection</button>
+          </nav>
+        </div>
+        <div class="top-status-cluster">
+          <span id="source-tag" class="scada-tag standby" title="Source of the states shown">
+            <span class="scada-led" aria-hidden="true"></span><span id="source-label">Offline</span>
+          </span>
+          <span id="clock" class="mono step-meta" aria-hidden="true"></span>
+          <button type="button" id="theme-btn" class="top-ctrl-btn">Light</button>
+          <button type="button" id="stop-btn" class="top-ctrl-btn stop" disabled
+                  title="Stops the running cycle (software stop, ABORT). It is not an emergency stop.">Stop cycle</button>
+        </div>
+      </header>
+
+      <div id="banner" class="safety-banner" role="alert" hidden>
+        <div class="safety-banner-main">
+          <span id="banner-code" class="safety-alarm-code"></span>
+          <div>
+            <p id="banner-title" class="safety-banner-title"></p>
+            <p id="banner-text" class="safety-banner-text"></p>
+          </div>
+        </div>
+      </div>
+
+      <main class="main-workspace">
+        <section id="panel-cell" role="tabpanel" aria-labelledby="tab-cell" class="tab-panel">
+          <div class="cell-grid">
+            <div class="synoptic-column">
+              <div id="synoptic" class="synoptic-canvas-wrap"></div>
+              <div class="status-bar" aria-live="polite">
+                <span id="state-tag" class="scada-tag standby"><span class="scada-led" aria-hidden="true"></span><span id="state-label">No state</span></span>
+                <span id="state-function" class="status-function"></span>
+                <span id="state-message" class="status-message"></span>
+              </div>
+            </div>
+
+            <aside class="orchestrator-rail" aria-label="Cycle commands">
+              <section class="rail-section">
+                <div class="rail-heading-row">
+                  <h2 class="section-title">Cycle</h2>
+                  <span id="choices-note" class="step-meta"></span>
+                </div>
+                <form id="start-form" class="control-grid" autocomplete="off">
+                  <div class="field-group">
+                    <label class="field-label" for="f-source">Cube taken at</label>
+                    <select id="f-source" class="text-input mono"></select>
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label" for="f-destination">Cube put at</label>
+                    <select id="f-destination" class="text-input mono"></select>
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label" for="f-station">Montrac station</label>
+                    <select id="f-station" class="text-input mono"></select>
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label" for="f-shuttle">Shuttle</label>
+                    <select id="f-shuttle" class="text-input mono"></select>
+                  </div>
+                </form>
+                <label class="chk-item" for="f-clear">
+                  <input type="checkbox" id="f-clear" />
+                  <span>The cell is clear and an emergency stop is at hand.</span>
+                </label>
+                <div class="ctrl-actions-row">
+                  <button type="button" id="start-btn" class="action-btn primary" disabled>Start</button>
+                  <button type="button" id="reset-btn" class="action-btn" disabled
+                          title="Leaves ERROR once the cell is safe: the orchestrator turns the shuttle supervision back on.">Reset</button>
+                </div>
+                <p id="command-note" class="form-note"></p>
+              </section>
+
+              <section class="rail-section">
+                <div class="rail-heading-row">
+                  <h2 class="section-title">Counters</h2>
+                  <span class="step-meta">since the page opened</span>
+                </div>
+                <div class="kpi-grid">
+                  <div class="kpi-cell"><span class="kpi-name">Done</span><span id="k-done" class="kpi-number">0</span></div>
+                  <div class="kpi-cell"><span class="kpi-name">Failed</span><span id="k-failed" class="kpi-number">0</span></div>
+                  <div class="kpi-cell"><span class="kpi-name">Stopped</span><span id="k-stopped" class="kpi-number">0</span></div>
+                  <div class="kpi-cell"><span id="k-mean-name" class="kpi-name">Mean</span><span id="k-mean" class="kpi-number small">—</span></div>
+                </div>
+              </section>
+
+              <section class="rail-section rail-seq-block">
+                <div class="rail-heading-row">
+                  <h2 id="seq-title" class="section-title">Sequence</h2>
+                  <span id="seq-elapsed" class="mono step-meta"></span>
+                </div>
+                <ol id="steps" class="step-list"></ol>
+              </section>
+
+              <details class="rail-details" open>
+                <summary id="journal-title" class="rail-details-summary">Journal (0)</summary>
+                <ul id="journal" class="log-list"></ul>
+              </details>
+            </aside>
+          </div>
+        </section>
+
+        <section id="panel-connection" role="tabpanel" aria-labelledby="tab-connection" class="tab-panel" hidden>
+          <div class="page-container">
+            <div class="panel-block">
+              <div class="panel-header">
+                <h2 class="section-title">Source of the states</h2>
+                <span id="conn-tag" class="scada-tag standby"><span class="scada-led" aria-hidden="true"></span><span id="conn-label">Offline</span></span>
+              </div>
+              <div class="panel-body">
+                <div class="mode-row" role="radiogroup" aria-label="Mode">
+                  <label class="chk-item"><input type="radio" name="mode" value="live" id="mode-live" /> <span>Live: the orchestrator, through the HMI bridge</span></label>
+                  <label class="chk-item"><input type="radio" name="mode" value="demo" id="mode-demo" /> <span>Demo: states made in the browser, no ROS, nothing reaches the cell</span></label>
+                </div>
+                <form id="url-form" class="inline-form">
+                  <div class="field-group">
+                    <label class="field-label" for="f-url">Address of the HMI bridge</label>
+                    <input id="f-url" class="text-input mono" type="text" spellcheck="false" />
+                  </div>
+                  <button type="submit" class="action-btn">Apply</button>
+                </form>
+                <p id="conn-detail" class="mono"></p>
+              </div>
+            </div>
+
+            <div class="panel-block">
+              <div class="panel-header"><h2 class="section-title">Interfaces of the orchestrator used by the HMI</h2></div>
+              <table class="data-table">
+                <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Use</th><th scope="col">Last activity</th></tr></thead>
+                <tbody id="interfaces"></tbody>
+              </table>
+            </div>
+
+            <div class="panel-block">
+              <div class="panel-header"><h2 class="section-title">Layers</h2></div>
+              <div class="panel-body">
+                <pre class="layers">operator
+  │  this page, in a browser
+  │  WebSocket (rosbridge v2 messages)
+HMI bridge (pge_hmi): the orchestrator's state topic and services, nothing else
+  │  ROS 2
+orchestrator (pge_orchestrator)
+  ├── HC10 right: pick and place action
+  └── Montrac right: shuttle supervision</pre>
+                <p>The HMI never talks to the arm or the conveyor: the bridge refuses every other name. Stop cycle is a software stop through the orchestrator; it does not replace the emergency stops of the cell.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <div id="demo-bar" class="offline-bar" hidden>
+        <span><strong>Demo</strong>: states made in the browser. No ROS, nothing reaches the cell.</span>
+        <div class="offline-controls">
+          <label class="field-label" for="f-fault">Next cycles</label>
+          <select id="f-fault" class="text-input"></select>
+          <label class="field-label" for="f-speed">Speed</label>
+          <select id="f-speed" class="text-input mono">
+            <option value="1">×1 (real cell)</option>
+            <option value="4">×4</option>
+            <option value="8" selected>×8</option>
+            <option value="20">×20</option>
+          </select>
+          <button type="button" id="live-btn" class="action-btn">Back to live</button>
+        </div>
+      </div>
+
+      <div id="toast" class="toast-banner" role="status" hidden></div>
+    </div>
+  </body>
+</html>

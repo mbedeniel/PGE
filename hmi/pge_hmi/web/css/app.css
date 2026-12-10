@@ -1,0 +1,925 @@
+/*
+ * Layout and components of the HMI, after the team HMI of Room 315 (top bar, alarm banner,
+ * synoptic column, 310 px rail with the order, the sequence and the journal).
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-block-size: 100%;
+  background-color: var(--bg-hall);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+:where(button, input, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-control);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--ink-muted);
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+}
+
+/* ------------------------------------------------------------------ state tags */
+.scada-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-block: 2px;
+  padding-inline: 6px;
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border-interactive);
+  background-color: var(--bg-subtle);
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.scada-led {
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 1px;
+  background-color: currentColor;
+  flex-shrink: 0;
+}
+
+.scada-tag.active {
+  background-color: var(--accent-soft);
+  color: var(--accent-control);
+  border-color: var(--accent-control);
+}
+
+.scada-tag.ok {
+  background-color: var(--signal-ok-soft);
+  color: var(--signal-ok);
+  border-color: var(--signal-ok);
+}
+
+.scada-tag.warning {
+  background-color: var(--signal-shuttle-soft);
+  color: var(--signal-shuttle);
+  border-color: var(--signal-shuttle);
+}
+
+.scada-tag.warning .scada-led {
+  transform: rotate(45deg);
+}
+
+.scada-tag.fault {
+  background-color: var(--signal-fault-soft);
+  color: var(--signal-fault);
+  border-color: var(--signal-fault);
+}
+
+.scada-tag.standby {
+  background-color: var(--signal-standby-soft);
+  color: var(--signal-standby);
+}
+
+.scada-tag.standby .scada-led {
+  background-color: transparent;
+  border: 1.5px solid currentColor;
+}
+
+/* ------------------------------------------------------------------ top bar */
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 12px;
+  block-size: 40px;
+  background-color: var(--bg-panel);
+  border-block-end: 1px solid var(--border-structural);
+}
+
+.top-bar-start {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  block-size: 100%;
+  min-inline-size: 0;
+}
+
+.brand-title {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.top-nav {
+  display: flex;
+  align-items: stretch;
+  border-inline-start: 1px solid var(--border-structural);
+}
+
+.nav-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 12px;
+  background: transparent;
+  border: none;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nav-tab:hover {
+  color: var(--ink-primary);
+  background-color: var(--bg-subtle);
+}
+
+.nav-tab[aria-selected='true'] {
+  color: var(--ink-primary);
+}
+
+.nav-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 2px solid var(--accent-control);
+}
+
+.top-status-cluster {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.top-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  block-size: 28px;
+  padding-inline: 9px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-interactive);
+  background-color: var(--bg-subtle);
+  color: var(--ink-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.top-ctrl-btn:hover {
+  background-color: var(--bg-elevated);
+}
+
+/* Software stop of the cycle: red, but drawn unlike an emergency stop (no yellow). */
+.top-ctrl-btn.stop {
+  border-color: var(--signal-fault);
+  background-color: var(--signal-fault-soft);
+  color: var(--signal-fault);
+  font-weight: 700;
+}
+
+.top-ctrl-btn.stop:not(:disabled):hover {
+  background-color: var(--signal-fault);
+  color: #ffffff;
+}
+
+/* ------------------------------------------------------------------ alarm banner */
+.safety-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: 6px;
+  padding-inline: 12px;
+  border-block-end: 1px solid var(--border-structural);
+  flex-wrap: wrap;
+}
+
+.safety-banner.fault {
+  background-color: var(--signal-fault-soft);
+  border-block-end: 2px solid var(--signal-fault);
+}
+
+.safety-banner.warning {
+  background-color: var(--signal-shuttle-soft);
+  border-block-end: 2px solid var(--signal-shuttle);
+}
+
+.safety-banner-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.safety-alarm-code {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding-block: 1px;
+  padding-inline: 5px;
+  border: 1px solid currentColor;
+}
+
+.safety-banner.fault .safety-alarm-code {
+  color: var(--signal-fault);
+}
+
+.safety-banner.warning .safety-alarm-code {
+  color: var(--signal-shuttle);
+}
+
+.safety-banner-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.safety-banner-text {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+
+/* ------------------------------------------------------------------ workspace */
+.main-workspace {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.tab-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.cell-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  min-inline-size: 0;
+}
+
+.synoptic-column {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  border-inline-end: 1px solid var(--border-structural);
+  background-color: var(--bg-cad);
+}
+
+.synoptic-canvas-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  min-block-size: 280px;
+}
+
+.status-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-block: 8px;
+  padding-inline: 12px;
+  background-color: var(--bg-panel);
+  border-block-start: 1px solid var(--border-structural);
+  min-block-size: 40px;
+}
+
+.status-function {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-primary);
+}
+
+.status-message {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------ synoptic */
+.synoptic-svg {
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 1000 / 600;
+  max-block-size: calc(100dvh - 140px);
+  display: block;
+  font-family: var(--font-sans);
+}
+
+.syn-floor {
+  fill: var(--bg-cad-floor);
+  stroke: var(--border-structural);
+  stroke-width: 1.5;
+}
+
+.syn-zone {
+  fill: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.syn-label {
+  fill: var(--ink-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.syn-info {
+  fill: var(--accent-control);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.syn-small {
+  fill: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.syn-note {
+  fill: var(--ink-muted);
+  font-size: 12px;
+}
+
+.syn-warning {
+  fill: var(--signal-fault);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.syn-rail {
+  fill: none;
+  stroke: var(--border-interactive);
+  stroke-width: 10;
+  stroke-linejoin: round;
+}
+
+.syn-conveyor.active .syn-rail {
+  stroke: var(--signal-shuttle-fill);
+  stroke-opacity: 0.55;
+}
+
+.syn-conveyor.fault .syn-rail {
+  stroke: var(--signal-fault);
+  stroke-opacity: 0.7;
+}
+
+.syn-conveyor.fault .syn-info,
+.syn-robot.fault .syn-info {
+  fill: var(--signal-fault);
+}
+
+.syn-switch {
+  fill: var(--bg-elevated);
+  stroke: var(--ink-muted);
+  stroke-width: 1.5;
+}
+
+.syn-post-box,
+.syn-spot-box {
+  fill: var(--bg-subtle);
+  stroke: var(--border-interactive);
+  stroke-width: 1.5;
+}
+
+.syn-place.involved .syn-post-box,
+.syn-place.involved .syn-spot-box {
+  stroke: var(--accent-control);
+  stroke-width: 2;
+}
+
+.syn-place.active .syn-post-box,
+.syn-place.active .syn-spot-box {
+  fill: var(--accent-soft);
+  stroke: var(--accent-control);
+  stroke-width: 2.5;
+}
+
+.syn-table-top {
+  fill: var(--bg-elevated);
+  stroke: var(--border-structural);
+  stroke-width: 1.5;
+}
+
+.syn-base {
+  fill: var(--bg-elevated);
+  stroke: var(--accent-control);
+  stroke-width: 2.5;
+}
+
+.syn-link {
+  stroke: var(--accent-control);
+  stroke-width: 12;
+  stroke-linecap: round;
+}
+
+.syn-joint,
+.syn-tip {
+  fill: var(--bg-panel);
+  stroke: var(--accent-control);
+  stroke-width: 3;
+}
+
+.syn-robot.fault .syn-link,
+.syn-robot.fault .syn-base,
+.syn-robot.fault .syn-joint,
+.syn-robot.fault .syn-tip {
+  stroke: var(--signal-fault);
+}
+
+.syn-route {
+  fill: none;
+  stroke: var(--accent-control);
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+}
+
+.syn-travel {
+  fill: none;
+  stroke: none;
+}
+
+.syn-shuttle rect {
+  fill: var(--signal-shuttle-fill);
+  stroke: var(--bg-hall);
+  stroke-width: 2;
+}
+
+.syn-cube {
+  fill: var(--cube-fill);
+  stroke: var(--cube-edge);
+  stroke-width: 2;
+}
+
+.hidden {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ rail */
+.orchestrator-rail {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  background-color: var(--bg-panel);
+}
+
+.rail-section {
+  padding-block: 10px;
+  padding-inline: 12px;
+  border-block-end: 1px solid var(--border-structural);
+}
+
+.rail-seq-block {
+  flex: 1;
+}
+
+.rail-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.section-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.control-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  margin-block-start: 8px;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-inline-size: 0;
+}
+
+.field-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.text-input {
+  min-block-size: 30px;
+  padding-inline: 8px;
+  border: 1px solid var(--border-interactive);
+  border-radius: var(--radius);
+  background-color: var(--bg-hall);
+  color: var(--ink-primary);
+  inline-size: 100%;
+}
+
+.chk-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-block-start: 10px;
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.chk-item input {
+  margin: 2px 0 0;
+}
+
+.ctrl-actions-row {
+  display: flex;
+  gap: var(--space-2);
+  margin-block-start: 10px;
+}
+
+.action-btn {
+  min-block-size: 30px;
+  padding-inline: 11px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-interactive);
+  background-color: var(--bg-subtle);
+  color: var(--ink-primary);
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.action-btn:hover {
+  background-color: var(--bg-elevated);
+}
+
+.action-btn.primary {
+  background-color: var(--accent-control);
+  border-color: var(--accent-control);
+  color: var(--ink-on-accent);
+}
+
+.action-btn:disabled,
+.top-ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.form-note {
+  margin-block: 8px 0;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-block-start: 8px;
+  border: 1px solid var(--border-structural);
+}
+
+.kpi-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-block: 6px;
+  padding-inline: 8px;
+  border-inline-end: 1px solid var(--border-structural);
+  min-inline-size: 0;
+}
+
+.kpi-cell:last-child {
+  border-inline-end: none;
+}
+
+.kpi-name {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.kpi-number {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.kpi-number.small {
+  font-size: 12.5px;
+}
+
+.step-list {
+  list-style: none;
+  margin-block: 8px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.step-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding-block: 5px;
+  padding-inline: 6px;
+  border-radius: var(--radius);
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+}
+
+.step-row.done {
+  color: var(--ink-primary);
+}
+
+.step-row.done .step-idx {
+  color: var(--signal-ok);
+}
+
+.step-row.active {
+  background-color: var(--accent-soft);
+  color: var(--ink-primary);
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--accent-control);
+}
+
+.step-row.active .step-idx {
+  color: var(--accent-control);
+}
+
+.step-row.fault {
+  background-color: var(--signal-fault-soft);
+  color: var(--signal-fault);
+}
+
+.step-idx {
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--ink-muted);
+}
+
+.step-time {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.step-meta {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.rail-details {
+  border-block-start: 1px solid var(--border-structural);
+}
+
+.rail-details-summary {
+  padding-block: 8px;
+  padding-inline: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.log-list {
+  list-style: none;
+  margin: 0;
+  padding-block: 4px 8px;
+  padding-inline: 12px;
+  max-block-size: 190px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.log-row {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.log-time {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.log-msg {
+  overflow-wrap: anywhere;
+}
+
+.log-row.ok .log-msg {
+  color: var(--signal-ok);
+}
+
+.log-row.warn .log-msg {
+  color: var(--signal-shuttle);
+}
+
+.log-row.error .log-msg {
+  color: var(--signal-fault);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ connection page */
+.page-container {
+  max-inline-size: 920px;
+  inline-size: 100%;
+  margin-inline: auto;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.panel-block {
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-structural);
+  border-radius: var(--radius);
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block: 8px;
+  padding-inline: 12px;
+  border-block-end: 1px solid var(--border-structural);
+  background-color: var(--bg-subtle);
+}
+
+.panel-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.panel-body p {
+  margin: 0;
+  color: var(--ink-secondary);
+}
+
+.inline-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: end;
+}
+
+.mode-row {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.data-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.data-table th,
+.data-table td {
+  text-align: start;
+  padding-block: 7px;
+  padding-inline: 12px;
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.data-table thead th {
+  font-size: 11px;
+  color: var(--ink-secondary);
+  background-color: var(--bg-subtle);
+}
+
+.layers {
+  margin: 0;
+  padding: 10px 12px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-secondary);
+  background-color: var(--bg-hall);
+  border: 1px solid var(--border-structural);
+  white-space: pre;
+  overflow-x: auto;
+}
+
+/* ------------------------------------------------------------------ demo bar, toast */
+.offline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: 6px;
+  padding-inline: 12px;
+  background-color: var(--signal-shuttle-soft);
+  border-block-start: 2px solid var(--signal-shuttle);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+
+.offline-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.offline-controls select {
+  min-block-size: 26px;
+  inline-size: auto;
+}
+
+.toast-banner {
+  position: fixed;
+  inset-inline-start: 16px;
+  inset-block-end: 56px;
+  z-index: 60;
+  max-inline-size: 420px;
+  padding-block: 8px;
+  padding-inline: 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-interactive);
+  background-color: var(--bg-elevated);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.toast-banner.ok {
+  border-color: var(--signal-ok);
+  box-shadow: inset 3px 0 0 var(--signal-ok);
+}
+
+.toast-banner.err {
+  border-color: var(--signal-fault);
+  box-shadow: inset 3px 0 0 var(--signal-fault);
+}
+
+@media (max-width: 900px) {
+  .cell-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .synoptic-column {
+    border-inline-end: none;
+    border-block-end: 1px solid var(--border-structural);
+  }
+}

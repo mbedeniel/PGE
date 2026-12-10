@@ -1,0 +1,21 @@
+# Settings of the HMI bridge (pge_hmi), loaded by launch/hmi.launch.py.
+/**:
+  ros__parameters:
+    # Address and port of the page: http://<host>:<port>. localhost: only a browser on this PC can
+    # open it. Every interface (host:=0.0.0.0) lets anyone on the network start a cycle.
+    host: localhost
+    port: 8080
+    # Other sites allowed to open the WebSocket, comma separated (scheme://host:port). Empty: only
+    # the page served by this node.
+    allowed_origins: ''
+    # Namespace and node name of the orchestrator (pge_orchestrator, launch/orchestrator.launch.py):
+    # its state topic and services are <namespace>/state, start, stop, reset; its parameters
+    # (table spots, stations, shuttles) give the choices of the START form.
+    orchestrator_namespace: orchestrator
+    orchestrator_node: orchestrator
+    # Longest wait for an answer of the orchestrator (START answers within 5 s).
+    service_timeout_s: 10.0
+    # Last states given to a page when it connects (depth of the orchestrator's state topic).
+    history_depth: 10
+    # Folder of the page; empty: share/pge_hmi/web of this package.
+    web_dir: ''
