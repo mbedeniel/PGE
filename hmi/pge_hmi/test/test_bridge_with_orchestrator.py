@@ -24,7 +24,7 @@ import time
 
 import pytest
 import rclpy
-from rclpy.executors import MultiThreadedExecutor, SingleThreadedExecutor
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
 
 from pge_hmi.bridge_node import HmiBridge
@@ -36,8 +36,8 @@ STATE = '/orchestrator/state'
 
 
 class Cell:
-    """Fake cell and orchestrator on one executor, as in pge_orchestrator's tests; the bridge on
-    an executor of its own, as in use, where it is a process of its own."""
+    """Fake cell, orchestrator and bridge each on the single-threaded executor of its main, spun by
+    a thread of its own, as in use, where each is a process of its own."""
 
     def __init__(self):
         rclpy.init()
@@ -49,16 +49,16 @@ class Cell:
         self.bridge = HmiBridge(namespace='hmi', parameter_overrides=[
             Parameter('host', value='localhost'), Parameter('port', value=0)])
         self.bridge.start()
-        self.executor = MultiThreadedExecutor(num_threads=8)
-        for node in (self.fake, self.orchestrator):
-            self.executor.add_node(node)
-        self.bridge_executor = SingleThreadedExecutor()
-        self.bridge_executor.add_node(self.bridge)
+        self.executors = []
+        for node in (self.fake, self.orchestrator, self.bridge):
+            executor = SingleThreadedExecutor()
+            executor.add_node(node)
+            self.executors.append(executor)
         machine = self.orchestrator.machine
         self.machine_threads = [threading.Thread(target=machine.run, daemon=True),
                                 threading.Thread(target=machine.safety_monitor, daemon=True)]
-        self.spin_threads = [threading.Thread(target=self.executor.spin, daemon=True),
-                             threading.Thread(target=self.bridge_executor.spin, daemon=True)]
+        self.spin_threads = [threading.Thread(target=executor.spin, daemon=True)
+                             for executor in self.executors]
         for thread in self.spin_threads + self.machine_threads:
             thread.start()
 
@@ -71,8 +71,8 @@ class Cell:
         for thread in self.machine_threads:
             thread.join(5.0)
         self.bridge.stop()
-        self.executor.shutdown()
-        self.bridge_executor.shutdown()
+        for executor in self.executors:
+            executor.shutdown()
         for node in (self.fake, self.orchestrator, self.bridge):
             node.destroy_node()
         rclpy.shutdown()
