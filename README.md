@@ -90,7 +90,7 @@ section "Real robots on ros2_control".
 | Path | Content |
 |---|---|
 | [`yaskawa/`](yaskawa/mfja_yaskawa/README.md) | Yaskawa HC10 / HC10DT: description, controllers, Gazebo simulation with the same ROS 2 interface as the real robots (MotoROS2), Montrac cycle on the right arm |
-| [`orchestrator/`](orchestrator/README.md) | Orchestrator of the J1 cycle: state machine calling the right Yaskawa (pick and place action) and the right Montrac (shuttle supervision), safety monitor (FAIL, TIMEOUT, ABORT), services and state topic for the HMI, fake cell for tests without hardware |
+| [`orchestrator/`](orchestrator/README.md) | Orchestrator of the J1 cycle: state machine calling the right Yaskawa (pick and place action) and the right Montrac (shuttle supervision), safety monitor (FAIL, TIMEOUT, ABORT), services and state topic for the HMI, fake cell for tests without hardware, the whole cycle in Gazebo in the twin's Room 315 (`pge_gazebo`) |
 | [`montrac/`](montrac/README.md) | Right Montrac on ros2_control: PLC hardware system, Gazebo hardware system, GPIO controller, device interfaces and the team's shuttle supervision, the same with the real conveyor and in simulation |
 | [`patches/mfja_3rd_floor_gz/`](patches/mfja_3rd_floor_gz/README.md) | Local fixes for the twin, kept as patches (Gazebo GUI started after the robots are spawned) |
 | [`patches/motoros2_hw_interfaces/`](patches/motoros2_hw_interfaces/README.md) | Local build fix for the MotoROS2 hardware interface |

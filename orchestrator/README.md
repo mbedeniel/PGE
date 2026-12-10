@@ -21,6 +21,7 @@ Yaskawa / Montrac" (version 3, 9/12/2026) with the same states, function names a
 |---|---|
 | `pge_orchestrator` | `machine.py` (state machine and safety monitor, no ROS), `orchestrator_node.py` (the functions over ROS 2, HMI services and state topic), `fake_cell.py` (fake Yaskawa and Montrac), configuration, launch, tests |
 | `pge_orchestrator_interfaces` | `StartCycle.srv` and `CycleState.msg`, for the HMI |
+| `pge_gazebo` | The whole cycle in Gazebo, in the twin's Room 315: one launch (`room315_cycle.launch.py`), the cube carried by the gripper and the shuttles (`cube_node`), `start_arm` |
 
 ## State machine
 
@@ -163,6 +164,47 @@ Before START, `ros2 topic echo --once /conveyor/navettes std_msgs/msg/String` sh
 is found again at its next sensor. The orchestrator checks it too (`expected_shuttles`) and refuses to start
 otherwise.
 
+**Everything in Gazebo, in the twin's Room 315** (right Montrac, right HC10 in the physics engine, MoveIt, the
+pick and place server, the orchestrator, a cube): one launch. Needs the twin (`mfja_3rd_floor_gz`), MoveIt and
+`motoman_hc10_moveit_config`, as in the root README; build with
+`colcon build --symlink-install --packages-up-to pge_gazebo`.
+
+```bash
+ros2 launch pge_gazebo room315_cycle.launch.py
+```
+
+Wait for `Room 315 up: arm, Montrac and cube (YR1) in the world` (about a minute); the Gazebo window then opens on
+the right cell, with RViz. START in another terminal, as above. `gui:=false` and `rviz:=false` run without the
+windows; `shuttles:=2` puts two shuttles on the rail (then set `expected_shuttles`).
+
+What the launch does, in order: the twin's room (`room_315_only`, without its own robots, its shuttle node off, no
+window), then the Montrac and the HC10 spawned into it (the commands of their READMEs with `start_gazebo:=false`),
+MoveIt on simulated time with the planning model of the arm in the twin, the pick and place server with the places
+of the twin, the cube, the orchestrator, `start_arm` (`start_point_queue_mode`, then `arm_controller` active), and the
+Gazebo window last, so that it draws every model.
+
+- **Places of the twin.** In the twin, the right rail is not where the real cell has it relative to the arm: the
+  shuttle at P1 is 0.31 m lower and about 0.3 m further away than the taught MR1, and P2 is on the other side of P1.
+  With the taught joints the gripper would stop above the edge of the table. The launch therefore uses
+  `mfja_yaskawa_pick_place/config/montrac_cycle_twin.yaml`: the taught table spots, home and handover, and MR1, MR2
+  computed onto the twin's shuttles (taught: false, so the server warns), at speed scaling 0.10. The real cell keeps
+  `montrac_cycle.yaml`.
+- **Planning model of the twin.** MoveIt plans with the same arm and gripper, base_link at the same place, but with
+  the twin's table, rail and cell frame around it (`mfja_yaskawa_bringup/config/moveit_twin/`): the real model would
+  avoid a rail that is not there in Gazebo and hit the one that is.
+- **Simulated time.** The arm's controllers run on Gazebo's clock: MoveIt, its TF and the pick and place server use
+  it too (`use_sim_time`); a slow computer then only makes the cycle longer. The orchestrator keeps the wall clock: its
+  timeouts are wall-clock times.
+- **The cube.** The fingers are not simulated, so the cube is not grasped by contact: `cube_node` moves a kinematic
+  cube in Gazebo (no collision). It starts on YR1 (`cube_start`); a close request of the gripper with the TCP on the
+  cube takes it, an open request puts it down, on the shuttle's top plate when there is one under it; a cube on a
+  shuttle rides with it. The node logs each step (`cube taken`, `cube put on room315_right_shuttle_1`).
+
+Run in the cloud (headless, 10/12/2026, real-time factor 0.5): YR1 → MR1 → loop → YR3, DONE 204 s after START (CALLING_SHUTTLE
+31 s, LOADING 77 s, CIRCULATING 34 s, UNLOADING 62 s), TCP errors under 0.4 mm, the cube taken at YR1, carried
+by the shuttle round the loop, taken at MR1 and put on YR3; then YR3 → MR1 → YR1, DONE after 236 s; then Stop in
+LOADING: ABORTED, the arm held, RESET.
+
 **Real cell:** the conveyor with `montrac_bringup` (`hardware:=real`, see [`montrac/`](../montrac/README.md)) and the
 right arm with the procedure of [`yaskawa/`](../yaskawa/mfja_yaskawa/README.md), then `pick_place_server` and the
 orchestrator as above. First check that the HC10 reaches the shuttle at P1 and P2 from the taught MR1 and MR2, run
@@ -215,7 +257,9 @@ its way goes on to its target.
   tracked for one expected, a released shuttle that stays on its post, a released shuttle called back only once the
   tracking has seen it leave);
 - `mfja_yaskawa_pick_place/test/test_server.py`: the action server with a stand-in for the motions (goals,
-  feedback, cancel within a stage, refusals, `check_ready`).
+  feedback, cancel within a stage, refusals, `check_ready`);
+- `pge_gazebo/test/test_cube_logic.py`: the cube of the Gazebo test (taken only with the TCP on it, follows the TCP,
+  put on the shuttle's top plate, rides round the loop, taken back from the shuttle, put down elsewhere).
 
 Runs with the mock arm and the Montrac in Gazebo (`shuttles:=1`):
 
@@ -237,7 +281,9 @@ Runs with the mock arm and the Montrac in Gazebo (`shuttles:=1`):
   fixed in `montrac_conveyor` 0.3.0). In Gazebo, the same START 0.6 s after the shuttle passed PS20 then gave a full
   cycle: CALLING_SHUTTLE 39 s (one more loop), CIRCULATING 35 s.
 
-To run again with the mock arm; then on the real cell; measure the time of each state and set the timeouts from it.
+10/12/2026, with `montrac_conveyor` 0.3.0, mock arm: full cycle PASSED (228.8 s: CALLING_SHUTTLE 9.9 s, LOADING
+107.7 s, CIRCULATING 30.4 s, UNLOADING 80.7 s). Then everything in Gazebo, in the twin's Room 315 (above). Next: the
+real cell; measure the time of each state and set the timeouts from it.
 
 ## Limits
 

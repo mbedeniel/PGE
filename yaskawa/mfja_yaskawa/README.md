@@ -332,8 +332,12 @@ this launch runs by its path in a normal terminal, while the arm runs in a `pge_
    Joints tab; Plan, check the preview, Execute.
 4. Stop as above (deactivate `arm_controller`, Ctrl+C the arm launch, `stop_traj_mode`).
 
-In simulation, use the mock rather than Gazebo (this launch runs on wall-clock time) and leave the TF to the
-MoveIt launch. MoveIt and `motoman_hc10_moveit_config` are needed, built as in
+In simulation with the mock, leave the TF to the MoveIt launch (`publish_robot_tf:=false` on the arm). With the arm
+in Gazebo, add `use_sim_time:=true` (the controllers run on Gazebo's clock), and `twin:=true` when the arm is in the
+twin's Room 315: MoveIt then plans with `config/moveit_twin/yaskawa_RIGHT_twin.urdf.xacro`, the same arm and gripper
+with the twin's table, rail and cell frame around it, because the twin does not place them as the real cell has them
+(right arm only). `rviz:=false` runs without the window. The launch of the whole cycle in Gazebo
+([`orchestrator/`](../../orchestrator/README.md), `pge_gazebo`) sets these options. MoveIt and `motoman_hc10_moveit_config` are needed, built as in
 [Using the real-robot tools against the simulation](#using-the-real-robot-tools-against-the-simulation):
 
 ```bash
@@ -513,9 +517,10 @@ use `open` otherwise), make sure a shuttle is stopped at the chosen station, kee
 the teach pendant in hand, and start with `--gripper-only`. The robot group must be selected on the teach pendant
 for the gripper (Shift + Robot).
 
-Not covered yet: the left arm, and Gazebo (the MoveIt launch runs on wall-clock time; the fingers are not
-simulated). The call of the shuttle is the orchestrator's job ([`orchestrator/`](../../orchestrator/README.md)), with the
-action below.
+Not covered yet: the left arm. In Gazebo, the cycle runs with the places of `config/montrac_cycle_twin.yaml`
+(Montrac stations computed for the twin, see its header) and a kinematic cube, the fingers not being simulated:
+`pge_gazebo` in [`orchestrator/`](../../orchestrator/README.md). The call of the shuttle is the orchestrator's job,
+with the action below.
 
 ### Pick and place action for the orchestrator
 

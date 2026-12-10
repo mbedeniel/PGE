@@ -87,3 +87,23 @@ def test_taught_line_fits_the_configuration():
         checked = check_config(config)[section][name]
         assert checked['taught'] is True
         assert checked['joints_rad'] == pytest.approx(joints, abs=1e-5)
+
+
+TWIN = CONFIG.with_name('montrac_cycle_twin.yaml')
+
+
+def test_twin_configuration_differs_only_by_the_montrac_stations_and_the_speed():
+    """Places of the Gazebo test in the twin's Room 315: the taught table spots and poses, with
+    MR1 and MR2 computed for the twin's rail (not taught)."""
+    real, twin = load_config(CONFIG), load_config(TWIN)
+    assert set(twin['places']) == set(real['places'])
+    for name, place in twin['places'].items():
+        if place['kind'] == 'montrac':
+            assert place['taught'] is False
+            assert place['joints_rad'] != real['places'][name]['joints_rad']
+        else:
+            assert place == real['places'][name]
+    assert twin['poses'] == real['poses']
+    assert twin['speed_scaling'] <= 0.25
+    same = {k: v for k, v in real.items() if k not in ('places', 'speed_scaling')}
+    assert {k: twin[k] for k in same} == same

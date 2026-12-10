@@ -1,0 +1,84 @@
+<?xml version="1.0"?>
+<!--
+  Planning model of the right HC10 in the digital twin (Room 315 of mfja_3rd_floor_gz), for MoveIt
+  when the arm runs in Gazebo (launch/yaskawa_moveit.launch.py twin:=true).
+
+  Same arm, gripper and frames as the planning model of the real cell
+  (motoman_hc10_moveit_config/config/yaskawa_RIGHT.urdf.xacro, mfja_motoman_hc10/urdf/right/
+  hc10_with_env.xacro): base_link is at the same place in the model frame "world", so the places of
+  mfja_yaskawa_pick_place mean the same thing. Only the surroundings differ: the table, the rail and
+  the frame of the cell are the twin's meshes, placed around base_link as in the twin's world
+  (worlds/room_315_only.world, with the HC10 at the pose of mfja_yaskawa_gazebo/config/
+  yaskawa_cell.yaml, room_315_pose). In the twin they are not where the real cell has them (the rail
+  is 0.3 m lower and further from the arm), so the real model would make MoveIt avoid a rail that is
+  not there and hit the one that is.
+
+  The links keep the names of the real model (table_link, pieds_cellule_link, rail_milieu_link, ...)
+  so that the SRDF of motoman_hc10_moveit_config applies unchanged; ergots and rail_tournant have no
+  geometry here (the twin's rail mesh holds the whole rail).
+
+  Poses of the twin's models relative to base_link (world poses of room_315_only.world, base at
+  x -15.1622, y -3.0, z 0.62, yaw 1.57):
+    table_yaskawa     (-14.9162, -2.97, 0.5, yaw 1.57)   ->  xyz  0.0302 -0.2460 -0.120  yaw  0
+    cell_path_right   (-13.705, -3.843, 0.733, yaw 3.14) ->  xyz -0.8418 -1.4579  0.113  yaw  1.57
+    cell_static_droit (-15.917, -5.81, 0.0, yaw 0)       ->  xyz -2.8106  0.7526 -0.620  yaw -1.57
+-->
+<robot name="yaskawa_RIGHT" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="initial_positions_file" default="initial_positions.yaml"/>
+
+  <xacro:include filename="$(find mfja_motoman_hc10)/urdf/materials.xacro"/>
+  <xacro:include filename="$(find mfja_motoman_hc10)/urdf/right/pince.xacro"/>
+  <xacro:include filename="$(find motoman_hc10_support)/urdf/hc10_macro.xacro"/>
+  <xacro:motoman_hc10 prefix=""/>
+
+  <link name="world"/>
+
+  <!-- base_link in the model frame, as in the real model (table_link then link_base there). -->
+  <joint name="world_base" type="fixed">
+    <origin xyz="0.171 -0.181 0.632" rpy="0 0 1.5708"/>
+    <parent link="world"/>
+    <child link="base_link"/>
+  </joint>
+
+  <joint name="tool_cylinder" type="fixed">
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <parent link="tool0"/>
+    <child link="cylinder_link"/>
+  </joint>
+
+  <xacro:macro name="twin_mesh" params="name file scale xyz yaw">
+    <link name="${name}">
+      <visual>
+        <geometry><mesh filename="package://mfja_3rd_floor_description/models/${file}" scale="${scale}"/></geometry>
+        <material name="dark_gray"/>
+      </visual>
+      <collision>
+        <geometry><mesh filename="package://mfja_3rd_floor_description/models/${file}" scale="${scale}"/></geometry>
+      </collision>
+    </link>
+    <joint name="base_${name}" type="fixed">
+      <origin xyz="${xyz}" rpy="0 0 ${yaw}"/>
+      <parent link="base_link"/>
+      <child link="${name}"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:twin_mesh name="table_link" file="table_yaskawa/meshes/table_yaskawa.stl"
+                   scale="0.001 0.001 0.001" xyz="0.0302 -0.2460 -0.120" yaw="0"/>
+  <xacro:twin_mesh name="rail_milieu_link" file="cell_path_right/meshes/CELL_PATH_RIGHT.STL"
+                   scale="1 1 1" xyz="-0.8418 -1.4579 0.113" yaw="1.57"/>
+  <xacro:twin_mesh name="pieds_cellule_link" file="cell_static_droit_final/meshes/cell_static_droit_final.STL"
+                   scale="1 1 1" xyz="-2.8106 0.7526 -0.620" yaw="-1.57"/>
+
+  <xacro:macro name="empty_link" params="name">
+    <link name="${name}"/>
+    <joint name="base_${name}" type="fixed">
+      <parent link="base_link"/>
+      <child link="${name}"/>
+    </joint>
+  </xacro:macro>
+  <xacro:empty_link name="ergots1_link"/>
+  <xacro:empty_link name="ergots2_link"/>
+  <xacro:empty_link name="rail_tournant1_link"/>
+  <xacro:empty_link name="rail_tournant2_link"/>
+</robot>
