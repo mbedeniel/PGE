@@ -72,7 +72,7 @@ After the alignment described in the Yaskawa README ("Same controllers in simula
 | `gripper.py --robot right close` | Passed | Not simulated yet |
 | `execute_trajectory.py` of `mfja_ros2_yaskawa`, real-robot mode, both arms | – | Passed (lead-in and main trajectory) |
 
-The regression on the real right arm with this configuration is the next step at the platform.
+This configuration then ran on the real right arm: Montrac cycle (8/12/2026) and J1 cycle (10/12/2026), below.
 
 ## Same start-up in simulation, 25/11/2026 (development laptop, Gazebo)
 
@@ -135,17 +135,28 @@ conveyor):
 | Real: `--table T1 --montrac M1 --back T3 --skip-handover` at speed scaling 0.05, no cube | Passed: every motion of the three phases, places within 0.25 mm, vertical lines within 0.02 mm, home within 0.0003 rad |
 | Real: planning on the robot PC | Every plan answered (the 20 s timeout of 7/12/2026 did not come back with a single `move_group` running) |
 
+## J1 cycle on the real cell, 10/12/2026 (robot PC, `real_cell.launch.py`)
+
+The whole cell in one launch (orchestrator README, "The real cell, in one launch"): MotoROS2 waited for, the arm read
+where MotoROS2 puts it, `start_point_queue_mode`, `arm_controller` active, then the pick and place server driven by the
+orchestrator, places of `montrac_cycle.yaml` at speed scaling 0.05, station MR2.
+
+| Check | Result |
+|---|---|
+| First START | Refused (NOT_READY): the controller was in alarm (PULSE LIMIT); cleared by moving the arm back into range with the teach pendant |
+| LOADING, first run | Every motion done in 99 s; the gripper did not close |
+| Whole cycle, with `faulty_sensors:=PS22,CPI8` on the Montrac | Ran to the end: LOADING about 88 s, UNLOADING, DONE |
+| Warnings during the run | "Trigger read/write called while the previous async trigger is still in progress" for the arm and the gripper hardware every cycle, overruns of 36 to 74 ms at 50 Hz, two "Failed to call service '/yaskawa_RIGHT/queue_traj_point'. Skipping." 5 s apart, "Failed to read single IO '10133'" every ~0.2 s; the cycle still ran to the end |
+| Ctrl+C at the end | `start_arm.py`: "stop_traj_mode not accepted (no answer)", the services were already gone: call `stop_traj_mode` by hand and check the teach pendant |
+
 ## Next
 
-1. Real right arm: regression with the shared configuration, MoveIt Plan and Execute through `arm_controller`,
-   a real emergency stop followed by the recovery sequence, an emergency stop during motion, a motion of
-   several joints at once, an endurance run.
-2. The same tests on the left arm.
-3. Montrac cycle (`mfja_yaskawa_pick_place`): make the gripper act on the real arm, then run a full cycle
-   with the cube and a shuttle stopped at the station. Ask the platform manager for the speed limit of the
-   safety unit (value and monitored points) to set the speed with a known margin.
-4. Watch the call failure rate during motion; read the cause of the point refused by MotoROS2.
-5. Simulation: the gripper fingers in Gazebo (the gripper interfaces are already those of the real arm).
-   Interfaces, controllers and start-up are now the same as on the real arms; the real procedure is
-   unchanged.
-6. Gripper: effect of the "init" output (OT#100).
+1. Gripper on the real arm: make the fingers act again (robot group selected after teaching, job `gestion_pince`,
+   IO read failures of 10133/10134, effect of the "init" output OT#100).
+2. Real right arm: a real emergency stop followed by the recovery sequence, an emergency stop during motion, a
+   series of J1 cycles (endurance).
+3. Ask the platform manager for the speed limit of the safety unit (value and monitored points) to set the speed
+   with a known margin.
+4. Watch the call failure rate and the overruns during motion; read the cause of the point refused by MotoROS2.
+5. The same tests on the left arm.
+6. Simulation: the gripper fingers in Gazebo (the gripper interfaces are already those of the real arm).

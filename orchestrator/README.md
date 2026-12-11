@@ -275,9 +275,9 @@ points. The agent keeps running in terminal 1.
 
 Before START on the real cell: the platform manager has agreed, the teach pendant is in hand with its emergency stop,
 the key is on REMOTE, the robot group is selected on the pendant (gripper), nobody is in the arm's reach, one shuttle is
-on the right Montrac and the cube is on the source spot. Before the first cycle, check that the HC10 reaches the shuttle
-at P1 and P2 from the taught MR1 and MR2, and keep the speed scaling at 0.05. On 10/12/2026 the two sensors of post P1
-(MR1) did not see the shuttle: without `faulty_sensors:=PS22,CPI8` the supervision counts a shuttle leaving P2 twice
+on the right Montrac and the cube is on the source spot. Keep the speed scaling at 0.05. The HC10 reached the shuttle
+at P2 from the taught MR2 on 10/12/2026; P1 (MR1) is to check once its sensors work. On 10/12/2026 the two sensors of
+post P1 (MR1) did not see the shuttle: without `faulty_sensors:=PS22,CPI8` the supervision counts a shuttle leaving P2 twice
 and the cycle stops in CIRCULATING (see [`montrac/`](../montrac/README.md)); with it, the cycle runs with MR2, and MR1
 waits for the repair. A terminal with another
 `ROS_DOMAIN_ID` (left from a rehearsal) does not see MotoROS2: the launch warns about it.
@@ -381,17 +381,25 @@ Runs with the mock arm and the Montrac in Gazebo (`shuttles:=1`):
 107.7 s, CIRCULATING 30.4 s, UNLOADING 80.7 s). Then everything in Gazebo, in the twin's Room 315, and the launch of the
 real cell (above).
 
-Real cell, 10/12/2026 evening (robot PC, `real_cell.launch.py`, one shuttle, START YR1 -> MR2 -> YR3): VERIFYING 0.1 s,
-CALLING_SHUTTLE 8.6 s (P2, CPI7), LOADING 99 s at speed scaling 0.05 (every motion done; the gripper did not close,
-to look into); CIRCULATING stopped after 20 s with TRANSPORT_FAILED: the shuttle left P2 and went through P1, whose
-sensors do not see it, and the supervision counted it twice (`faulty_sensors` above, `montrac_conveyor` 0.5.0). Before
-it, a START refused in VERIFYING with NOT_READY: the controller was in alarm (PULSE LIMIT), cleared on the teach
-pendant. Next: the whole cycle with `faulty_sensors:=PS22,CPI8`; measure the time of each state and set the timeouts
-from it.
+Real cell, 10/12/2026 (robot PC, `real_cell.launch.py`, one shuttle, START YR1 -> MR2 -> YR3):
+
+- first run: VERIFYING 0.1 s, CALLING_SHUTTLE 8.6 s (P2, CPI7), LOADING 99 s at speed scaling 0.05 (every motion done;
+  the gripper did not close); CIRCULATING stopped after 20 s with TRANSPORT_FAILED: the shuttle left P2 and went
+  through P1, whose sensors do not see it, and the supervision counted it twice. Before it, a START refused in
+  VERIFYING with NOT_READY: the controller was in alarm (PULSE LIMIT), cleared on the teach pendant;
+- with `faulty_sensors:=PS22,CPI8` (`montrac_conveyor` 0.5.0): **whole cycle to the end**. CALLING_SHUTTLE 8.7 s
+  (shuttle from the central loop to P2), LOADING about 88 s, CIRCULATING 27.2 s (the shuttle followed through P1,
+  round the central loop and back to P2, counted once), then UNLOADING and DONE.
+
+Still to do on the real cell: a series of cycles, the time of each state measured to set the timeouts (the values of
+`config/orchestrator.yaml` are first values), the gripper, MR1 once the sensors of P1 are repaired, the HMI.
 
 ## Limits
 
 - One zone (right), one shuttle recommended: with three shuttles the team supervision loses track of them in
   simulation (see "What the simulation shows about the supervision" in [`montrac/`](../montrac/README.md)).
 - DONE goes back to IDLE without an acknowledgement of the operator.
-- The HMI is not part of this package: it uses the services and the topic above.
+- No camera: a step that returns true was executed without an error report; nothing checks that the cube was
+  grasped or stayed on the shuttle.
+- The HMI is not part of this package: it is [`hmi/`](../hmi/README.md) (`pge_hmi`), which uses the services and the
+  topic above.

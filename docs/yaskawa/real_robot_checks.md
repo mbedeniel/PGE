@@ -17,8 +17,10 @@
   ([motoman_ros2_support_packages](https://github.com/Yaskawa-Global/motoman_ros2_support_packages)); joints
   `joint_1` … `joint_6`; no 90° offset on joint 1 of the HC10DT. The simulation uses exactly these models.
   Joint names `joint_1` … `joint_6` confirmed on the right arm on 24/11/2026.
-- Grippers: not yet commanded from ROS 2. A background job on each controller runs init, open or close when
-  OT#100, OT#101 or OT#102 is set (teach-pendant keys). The robot group must be selected (Shift + Robot).
+- Grippers: a background job on each controller runs init, open or close when OT#100, OT#101 or OT#102 is set
+  (teach-pendant keys). The robot group must be selected (Shift + Robot). Right arm: commanded from ROS 2 through
+  the MotoROS2 outputs (open and close worked on 25/11/2026, directly and through ros2_control); since 8/12/2026 the
+  requests are read back but the fingers do not move (see `real_robot_ros2_control_tests.md`).
 
 ## Checks
 

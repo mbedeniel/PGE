@@ -308,6 +308,13 @@ faulty is seen working (the node then says so). The device topics (`/conveyor/ps
 each pulse added is logged (`PS22 added before PS24: ...`). Offline, with the team supervision: without the setting
 the shuttle leaving P2 is counted twice, with it the shuttle is followed into T6_OUEST (`test_faulty_sensors.py`).
 
+On the real conveyor, 10/12/2026 (`montrac_conveyor` 0.5.0, `faulty_sensors:=PS22,CPI8`, one shuttle, the
+orchestrator's J1 cycle with MR2): the start-up warning was printed and NAV_1 found on PS4 0.6 s after start; called
+to MR2 from T0_BAS, it waited 0.6 s at ST20 for A11, then reached CPI7 8.7 s after the call. Released after the
+loading, it was followed through P1 ("PS22 added before PS24", 4.0 s after the release), then T6_OUEST, T0_GAUCHE,
+T0_BAS, T0_DROITE and back to CPI7 27.2 s after the release: counted once, no ghost, and the cycle went on to the
+unloading.
+
 ## Tests
 
 `colcon test --packages-select montrac_hardware montrac_gz_hardware montrac_conveyor`:
@@ -354,7 +361,11 @@ Then update `montrac_description/config/montrac_right_rail.yaml`:
 - time for a switch to turn;
 - whether the PLC program refuses to turn a switch under a shuttle (`switch_interlock`);
 - the places of the stops, posts and sensors, above all CP1 and CP9 after A1 and A11;
-- whether the HC10 reaches P1 and P2 from the taught joints of MR1 and MR2 (`mfja_yaskawa_pick_place`).
+- whether the HC10 reaches P1 from the taught joints of MR1 (`mfja_yaskawa_pick_place`), once the sensors of P1 work;
+  P2 from MR2 was reached in the cycle of 10/12/2026.
+
+Measured so far (10/12/2026, one shuttle): a free shuttle loops the central loop in about 25 s; from T0_BAS to P2, 8.7
+s with a 0.6 s wait at ST20; from P2 round the central loop back to P2, 27.2 s.
 
 ## Credits
 

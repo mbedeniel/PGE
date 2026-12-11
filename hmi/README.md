@@ -79,10 +79,11 @@ Two terminals:
    ```
    then open <http://localhost:8080> in a browser.
 
-On the PC that drives the robots, build `pge_hmi` in the `(pge)` shell with the line of the root
-README (`--packages-up-to pge_hmi` added), and start the HMI in a terminal of the same kind as the
-cell (a normal terminal with `source ~/pge_ws/install/local_setup.bash`), so that both use the same
-`ROS_DOMAIN_ID`.
+On the PC that drives the robots, `pge_hmi` is built in the `(pge)` shell with the line of the root
+README. Start the HMI in a terminal of the same kind as the cell (a normal terminal with
+`source ~/pge_ws/install/local_setup.bash`), so that both use the same `ROS_DOMAIN_ID`.
+
+Checked with the fake cell and with the whole cycle in Gazebo (10/12/2026); not yet with the real cell.
 
 Launch arguments: `port` (8080), `host` (`localhost`), `orchestrator_namespace` (`orchestrator`),
 `params_file`.

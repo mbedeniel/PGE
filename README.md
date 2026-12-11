@@ -4,6 +4,21 @@ Team repository of the 2026–2027 UPSSITECH SRI PGE (Projet de Grande Envergure
 collaborative production cell in Room 315 of the MFJA, built on the existing digital twin and robot
 software of the platform rather than from scratch.
 
+## Status on 11/12/2026
+
+The reference scenario J1 runs on the right side of the cell: the right HC10 puts a cube on a shuttle of the right
+Montrac, the shuttle makes a loop, the HC10 takes the cube back; the orchestrator drives the cycle and the HMI shows it.
+
+| Where | State |
+|---|---|
+| Gazebo, in the twin's Room 315 | Whole cycle, one launch (`pge_gazebo`), HMI on top (`pge_hmi`): 176 s on the development laptop (10/12/2026) |
+| Real cell, room 315 | Whole cycle, one launch (`pge_bringup`), with station MR2 (`faulty_sensors:=PS22,CPI8`): ran to the end on 10/12/2026 |
+
+Open points: the gripper of the real arm (the requests reach the controller, but the fingers did not close on 8/12 and
+in the first real run of 10/12), the sensors of post P1 on the real conveyor (station MR1 unusable until they are
+repaired), a series of real cycles and timeouts set from the measured times, the HMI on the real cell, the left arm.
+Details: the orchestrator, Yaskawa and Montrac READMEs and [`docs/yaskawa/`](docs/yaskawa/).
+
 ## Repositories
 
 | Repository | Role | Version used | In the workspace |
@@ -32,10 +47,15 @@ git -C src/motoros2_hw_interfaces apply ../PGE/patches/motoros2_hw_interfaces/00
 git -C src/motoros2_hw_interfaces commit -am "build: declare realtime_tools and trajectory_msgs dependencies"
 rosdep install --from-paths src/PGE src/mfja_3rd_floor_gz src/motoros2_client_interface_dependencies src/yaskawa-global src/ros-industrial src/motoros2_hw_interfaces --ignore-src -y
 colcon build --symlink-install --packages-select motoros2_hw_interfaces --cmake-args -DBUILD_TESTING=OFF
-colcon build --symlink-install --packages-up-to mfja_yaskawa montrac
+colcon build --symlink-install --packages-up-to motoman_hc10_moveit_config motoman_hc10_support --packages-skip mfja_motoman_hc10
+colcon build --symlink-install --packages-up-to mfja_yaskawa montrac pge_gazebo pge_hmi
 colcon build --packages-select mfja_motoman_hc10
 source install/setup.bash
 ```
+
+MoveIt 2 comes from apt (`sudo apt install ros-jazzy-moveit`); `motoman_hc10_moveit_config` (from `mfja_ros2_yaskawa`)
+is the planning configuration of the HC10 used by the pick and place. `pge_gazebo` brings the orchestrator, the arm,
+the Montrac and the packages of the twin it uses; `pge_hmi` is the HMI.
 
 `motoros2_hw_interfaces` is patched (see [`patches/motoros2_hw_interfaces`](patches/motoros2_hw_interfaces/README.md))
 and built without its unit tests. `mfja_motoman_hc10` is built without `--symlink-install`: its scripts are not marked executable in
@@ -69,7 +89,7 @@ Then, in the `(pge)` shell:
 vcs import --input src/PGE/pge_real_robots.repos src/
 git -C src/motoros2_hw_interfaces apply ../PGE/patches/motoros2_hw_interfaces/0001-declare-realtime-tools-and-trajectory-msgs-dependencies.patch
 rosdep check --from-paths src --ignore-src
-colcon build --symlink-install --packages-up-to mfja_yaskawa_bringup mfja_yaskawa_pick_place pge_bringup --cmake-args -DBUILD_TESTING=OFF
+colcon build --symlink-install --packages-up-to mfja_yaskawa_bringup mfja_yaskawa_pick_place pge_bringup pge_hmi --cmake-args -DBUILD_TESTING=OFF
 ```
 
 `rosdep check` only reports missing system packages. Those of `mfja_yaskawa_gazebo` and `montrac_gazebo` (Gazebo,
@@ -111,7 +131,6 @@ section "Real robots on ros2_control".
 | [`montrac/`](montrac/README.md) | Right Montrac on ros2_control: PLC hardware system, Gazebo hardware system, GPIO controller, device interfaces and the team's shuttle supervision, the same with the real conveyor and in simulation |
 | [`patches/mfja_3rd_floor_gz/`](patches/mfja_3rd_floor_gz/README.md) | Local fixes for the twin, kept as patches (Gazebo GUI started after the robots are spawned) |
 | [`patches/motoros2_hw_interfaces/`](patches/motoros2_hw_interfaces/README.md) | Local build fix for the MotoROS2 hardware interface |
-| [`docs/montrac/questions.md`](docs/montrac/questions.md) | Questions on the real Montrac (controller, link, devices, safety) and leads collected so far |
 | [`docs/yaskawa/real_robot_checks.md`](docs/yaskawa/real_robot_checks.md) | Checks to run on the real Yaskawa arms |
 | [`docs/yaskawa/real_robot_ros2_control_tests.md`](docs/yaskawa/real_robot_ros2_control_tests.md) | Real Yaskawa arms on ros2_control: robot PC setup, test results, next steps |
 | [`pge_shell.sh`](pge_shell.sh) | Opens a shell that loads ROS 2 and the workspace only (used on the PC that drives the robots) |

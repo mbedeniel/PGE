@@ -386,6 +386,11 @@ The robot group must be selected on the teach pendant (Shift + Robot) for the gr
 no feedback of the gripper position yet: the states are the requests read back from the outputs. In
 Gazebo the gripper requests go through the same interfaces, but the fingers are not simulated.
 
+Open on the right arm: since 8/12/2026 the requests are read back at 1 but the fingers do not move (also in the
+first J1 run of 10/12/2026), and `GPIOSystem` logs "Failed to read single IO '10133'" (sometimes '10134') every few
+tenths of a second. To look into on the controller side: robot group selection after teaching, the job
+`gestion_pince`, the effect of `init` (OT#100).
+
 ## Montrac cycle on the right arm
 
 `mfja_yaskawa_pick_place` moves a 50 mm cube between the operator, the table and the Montrac with the right
@@ -585,3 +590,8 @@ Choices, and why:
 See [`docs/yaskawa/real_robot_checks.md`](../../docs/yaskawa/real_robot_checks.md): MotoROS2 configuration of each controller
 (namespace, joint names, TF), gripper IO addresses and behaviour, base placement in the room,
 speeds. Inertias are placeholders (position control only).
+
+Done on the right arm: motions on ros2_control (25/11/2026), the Montrac cycle at speed scaling 0.05 (8/12/2026) and
+the J1 cycle with the orchestrator (10/12/2026, [`orchestrator/`](../../orchestrator/README.md)). Open: the gripper
+(above), the speed limit of the safety unit (value and monitored points, from the platform manager), the place MR1 at
+post P1, the left arm.
