@@ -347,7 +347,7 @@ select {
 .synoptic-svg {
   inline-size: 100%;
   block-size: auto;
-  aspect-ratio: 1000 / 600;
+  aspect-ratio: 1000 / 680;
   max-block-size: calc(100dvh - 140px);
   display: block;
   font-family: var(--font-sans);
@@ -395,21 +395,38 @@ select {
   font-weight: 700;
 }
 
-.syn-rail {
+.syn-tiny {
+  fill: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+}
+
+.syn-casing,
+.syn-groove {
   fill: none;
-  stroke: var(--border-interactive);
-  stroke-width: 10;
+  stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.syn-conveyor.active .syn-rail {
-  stroke: var(--signal-shuttle-fill);
-  stroke-opacity: 0.55;
+.syn-casing.syn-outer {
+  stroke: var(--rail-outer-casing);
 }
 
-.syn-conveyor.fault .syn-rail {
+.syn-groove.syn-outer {
+  stroke: var(--rail-outer-groove);
+}
+
+.syn-casing.syn-central {
+  stroke: var(--rail-central-casing);
+}
+
+.syn-groove.syn-central {
+  stroke: var(--rail-central-groove);
+}
+
+.syn-conveyor.fault .syn-casing {
   stroke: var(--signal-fault);
-  stroke-opacity: 0.7;
 }
 
 .syn-conveyor.fault .syn-info,
@@ -418,9 +435,13 @@ select {
 }
 
 .syn-switch {
-  fill: var(--bg-elevated);
-  stroke: var(--ink-muted);
-  stroke-width: 1.5;
+  fill: var(--rail-switch);
+  stroke: var(--rail-switch-edge);
+  stroke-width: 1;
+}
+
+.syn-post-dot {
+  fill: var(--ink-primary);
 }
 
 .syn-post-box,
@@ -484,13 +505,22 @@ select {
 
 .syn-travel {
   fill: none;
-  stroke: none;
+  stroke: var(--accent-control);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-opacity: 0.85;
 }
 
-.syn-shuttle rect {
+.syn-shuttle-body {
   fill: var(--signal-shuttle-fill);
-  stroke: var(--bg-hall);
-  stroke-width: 2;
+  stroke: var(--rail-switch-edge);
+  stroke-width: 1.5;
+}
+
+.syn-shuttle-plate {
+  fill: var(--bg-recessed);
+  stroke: var(--signal-shuttle);
+  stroke-width: 1.2;
 }
 
 .syn-cube {

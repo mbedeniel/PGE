@@ -30,7 +30,7 @@ The page is built from the team HMI of Room 315 (repository
 
 | Kept | Left out |
 |---|---|
-| The look: graphite and steel palette (ISA-101 style), dark and light themes, top bar, alarm banner, synoptic with a 310 px rail (order, sequence, journal), demo bar | Its own orchestrator (`mfja_orchestrator`: supervisor, scenarios J1 to J3, PDDL domain): ours is `pge_orchestrator` |
+| The look: graphite and steel palette (ISA-101 style), dark and light themes, top bar, alarm banner, synoptic with a 310 px rail (order, sequence, journal), demo bar; the way the Montrac is drawn (outer loop, central branches, switches) | Its own orchestrator (`mfja_orchestrator`: supervisor, scenarios J1 to J3, PDDL domain): ours is `pge_orchestrator` |
 | The rosbridge v2 message format between the page and the bridge | Zones A and B, TIAGo, KUKA, Stäubli, cameras, natural language tab, pause, batch quantity, quality check, rework |
 | A WebSocket server with the Python standard library | React, TypeScript and the Vite build: the page is plain HTML, CSS and JavaScript modules, installed by colcon, with no Node.js on the PCs |
 
@@ -42,7 +42,7 @@ The page is built from the team HMI of Room 315 (repository
 | `pge_hmi/gateway.py` | The page's messages (`subscribe`, `unsubscribe`, `call_service`), limited to the orchestrator's names; any other topic, service or operation is refused |
 | `pge_hmi/server.py`, `websocket.py` | HTTP and WebSocket on one port, with asyncio and the standard library only |
 | `pge_hmi/client.py` | Small WebSocket client, used by the tests |
-| `web/` | The page: `index.html`, `css/`, `js/` (`model.js`: what the page makes of the states; `synoptic.js`; `demo.js`: the offline stand-in of the orchestrator; `connection.js`; `main.js`) |
+| `web/` | The page: `index.html`, `css/`, `js/` (`model.js`: what the page makes of the states; `synoptic.js`; `montrac_right.js`: geometry of the right Montrac, from `montrac_description`; `cell_geometry.js`: places and ways on it, place of the HC10; `demo.js`: the offline stand-in of the orchestrator; `connection.js`; `main.js`) |
 | `config/hmi.yaml`, `launch/hmi.launch.py` | Settings and launch of the bridge |
 | `test/` | Tests (below) |
 
@@ -109,11 +109,15 @@ sped up (×8 by default), and can make the next cycles fail in a chosen state.
   cancels the arm's motion and stops the shuttles. It is not an emergency stop.
 - **Reset**: in ERROR, once the cell is safe. The banner gives the error, the state where it
   happened and the orchestrator's message.
-- **Synoptic**: the posts P2 (MR2, closest to the HC10) and P1 (MR1) on the branch of the right
-  Montrac, the HC10, the table spots. The places of the running pick and place are highlighted.
-  The cube and the shuttle are drawn where the state of the cycle puts them (LOADING: from the
-  source to the station; CIRCULATING: the shuttle on its loop), not where a sensor sees them;
-  after an error in a state that moves them, the page says their place is unknown.
+- **Synoptic**: the right Montrac seen from above, as the team HMI draws it and from its
+  geometry (`montrac_description`): outer loop, central branches A11 -> A12 and A1 -> A2,
+  switches, posts P1 to P4. Below it the HC10 faces P2 (MR2, the first after A11) and P1 (MR1),
+  placed from the places taught on the real cell, with its table spots. The places of the running
+  pick and place are highlighted. The cube and the shuttle are drawn where the state of the cycle
+  puts them (CALLING_SHUTTLE: from stop ST20 to the station; LOADING: from the source to the
+  station; CIRCULATING: round through the central branch A1 -> A2, the supervision's shortest
+  way), not where a sensor sees them; the way of a moving shuttle is drawn in blue. After an error
+  in a state that moves them, the page says their place is unknown.
 - **Sequence**: the six steps with their durations, from the stamps of the state messages.
 - **Counters**: cycles done, failed, stopped since the page opened; duration of the last cycle and
   mean of the last 10.
@@ -141,7 +145,7 @@ colcon test --packages-select pge_hmi --executor sequential && colcon test-resul
 |---|---|
 | `test_websocket.py` | Handshake (RFC 6455 example), frames of every length, masking, fragmented messages, refused frames |
 | `test_server.py` | Page files served and nothing outside `web/`; states given on subscription then live; service calls; only the orchestrator's names accepted; a Stop not held behind a slow START; orchestrator absent; foreign Origin refused; ping, binary and unmasked frames |
-| `test_web_logic.py` | `node --test test/web/*.test.mjs`: the page's logic (sequence, durations, counters, places, history replayed, page opened during a cycle) and the demo stand-in (states, START checks, Stop, Reset, failures). Skipped without Node.js |
+| `test_web_logic.py` | `node --test test/web/*.test.mjs`: the page's logic (sequence, durations, counters, places, history replayed, page opened during a cycle), the demo stand-in (states, START checks, Stop, Reset, failures) and the geometry of the synoptic (rail continuous, posts where Gazebo stops the shuttle, loop of about 29 s, HC10 reaching every place). Skipped without Node.js |
 | `test_bridge_with_orchestrator.py` | The bridge with the real `pge_orchestrator` node and its fake cell: parameters read, a nominal cycle through the bridge, Stop then Reset, a refused START, the arm and the conveyor refused |
 
 `test_bridge_with_orchestrator.py` and `test_with_fake_cell.py` of `pge_orchestrator` both start an

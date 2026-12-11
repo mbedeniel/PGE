@@ -50,6 +50,14 @@
   --cube-fill: #cfd5de;
   --cube-edge: #6d737e;
 
+  /* Montrac as the team HMI draws it: outer loop, central branches, switches */
+  --rail-outer-casing: #3a404a;
+  --rail-outer-groove: #b0b8c4;
+  --rail-central-casing: #463f34;
+  --rail-central-groove: #d4a74a;
+  --rail-switch: #eab308;
+  --rail-switch-edge: #0f1115;
+
   /* IBM Plex when installed, else the system fonts (the robot PC may have no internet) */
   --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, 'DejaVu Sans Mono', monospace;
@@ -103,4 +111,11 @@
 
   --cube-fill: #8b95a5;
   --cube-edge: #343942;
+
+  --rail-outer-casing: #525866;
+  --rail-outer-groove: #e2e8f0;
+  --rail-central-casing: #78716c;
+  --rail-central-groove: #fde68a;
+  --rail-switch: #eab308;
+  --rail-switch-edge: #0f1115;
 }
