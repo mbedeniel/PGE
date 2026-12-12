@@ -12,11 +12,12 @@ Montrac, the shuttle makes a loop, the HC10 takes the cube back; the orchestrato
 | Where | State |
 |---|---|
 | Gazebo, in the twin's Room 315 | Whole cycle, one launch (`pge_gazebo`), HMI on top (`pge_hmi`): 176 s on the development laptop (10/12/2026) |
-| Real cell, room 315 | Whole cycle, one launch (`pge_bringup`), with station MR2 (`faulty_sensors:=PS22,CPI8`): ran to the end on 10/12/2026 |
+| Real cell, room 315 | Whole cycle, one launch (`pge_bringup`), with station MR2 (`faulty_sensors:=PS22,CPI8`): ran to the end on 10/12/2026, then three cycles started from the HMI on 11/12/2026 |
 
 Open points: the gripper of the real arm (the requests reach the controller, but the fingers did not close on 8/12 and
 in the first real run of 10/12), the sensors of post P1 on the real conveyor (station MR1 unusable until they are
-repaired), a series of real cycles and timeouts set from the measured times, the HMI on the real cell, the left arm.
+repaired), timeouts set from the measured times, RESET that does not start the arm again (orchestrator README), the
+left arm.
 Details: the orchestrator, Yaskawa and Montrac READMEs and [`docs/yaskawa/`](docs/yaskawa/).
 
 ## Repositories

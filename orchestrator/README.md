@@ -254,13 +254,26 @@ In order, the launch starts:
    that ros2_control reads the arm where MotoROS2 says it is (within 0.01 rad), calls `start_point_queue_mode` once
    (servos on), then activates `arm_controller`: the arm holds its position. Any answer other than READY is printed
    with its reason (key not on REMOTE, alarm, emergency stop) and the servos stay off: nothing is retried, so they
-   never come on later by themselves. The rest of the cell keeps running; remove the cause, then Ctrl+C and launch
-   again. `start_arm:=false` leaves this step to the operator.
+   never come on later by themselves. The rest of the cell keeps running: remove the cause, then start the arm
+   again (below) or Ctrl+C and launch again. `start_arm:=false` leaves this step to the operator.
 
 START once `arm_controller active: the arm holds its position and can move` is printed. **Ctrl+C** in terminal 2
 stops everything: the orchestrator cancels a pick and place in progress, the Montrac hardware closes every stop, and
 `start_arm.py` ends point-queue mode (`stop_traj_mode`, step 6 of the procedure) once ros2_control no longer sends
 points. The agent keeps running in terminal 1.
+
+**If the arm did not start** (key not on REMOTE at launch, alarm, emergency stop), START is refused in VERIFYING with
+NOT_READY and the reason of the arm, also on the HMI. RESET does not start the arm again: a second START fails the same
+way. Remove the cause, then start the arm in a third terminal, without relaunching the cell:
+
+```bash
+source ~/pge_ws/install/local_setup.bash
+ros2 run mfja_yaskawa_bringup start_arm.py --robot right --stay
+```
+
+Wait for `arm_controller active: the arm holds its position and can move`, then RESET (if the orchestrator is in
+ERROR) and START. Keep that terminal open; at the end, Ctrl+C the launch first, then that terminal, which ends
+point-queue mode.
 
 | Argument | Default | |
 |---|---|---|
@@ -391,14 +404,26 @@ Real cell, 10/12/2026 (robot PC, `real_cell.launch.py`, one shuttle, START YR1 -
   (shuttle from the central loop to P2), LOADING about 88 s, CIRCULATING 27.2 s (the shuttle followed through P1,
   round the central loop and back to P2, counted once), then UNLOADING and DONE.
 
-Still to do on the real cell: a series of cycles, the time of each state measured to set the timeouts (the values of
-`config/orchestrator.yaml` are first values), the gripper, MR1 once the sensors of P1 are repaired, the HMI.
+First release presentation, 11/12/2026 (robot PC, `real_cell.launch.py` with `faulty_sensors:=PS22,CPI8`, START from
+the HMI): the first START was refused (NOT_READY) because the key was not on REMOTE when the cell was launched, so the
+arm had not started; after RESET a second START was refused the same way (RESET does not start the arm again, see
+"If the arm did not start" above). After a new launch, a whole cycle, then a second one; then everything powered off
+(Montrac, arm) and started again: a third cycle, also to the end.
+
+Still to do on the real cell: the time of each state measured to set the timeouts (the values of
+`config/orchestrator.yaml` are first values), the gripper, MR1 once the sensors of P1 are repaired.
 
 ## Limits
 
 - One zone (right), one shuttle recommended: with three shuttles the team supervision loses track of them in
   simulation (see "What the simulation shows about the supervision" in [`montrac/`](../montrac/README.md)).
 - DONE goes back to IDLE without an acknowledgement of the operator.
+- RESET does not start the arm again. When the start of the arm failed at launch (key not on REMOTE...), the operator
+  starts it by hand ("If the arm did not start" above) or relaunches the cell. Possible fix, not done: `start_arm.py`
+  stays running after a refusal and offers a service that starts the arm again (positions checked,
+  `start_point_queue_mode`, `arm_controller` active); the orchestrator calls it on RESET, or from an "Arm on" button of
+  the HMI through the orchestrator, when `arm_controller` is inactive. It stays an explicit operator action, so the
+  servos still never come on by themselves.
 - No camera: a step that returns true was executed without an error report; nothing checks that the cube was
   grasped or stayed on the shuttle.
 - The HMI is not part of this package: it is [`hmi/`](../hmi/README.md) (`pge_hmi`), which uses the services and the

@@ -83,7 +83,8 @@ On the PC that drives the robots, `pge_hmi` is built in the `(pge)` shell with t
 README. Start the HMI in a terminal of the same kind as the cell (a normal terminal with
 `source ~/pge_ws/install/local_setup.bash`), so that both use the same `ROS_DOMAIN_ID`.
 
-Checked with the fake cell and with the whole cycle in Gazebo (10/12/2026); not yet with the real cell.
+Checked with the fake cell, with the whole cycle in Gazebo (10/12/2026) and on the real cell (11/12/2026, three
+cycles started from the page).
 
 Launch arguments: `port` (8080), `host` (`localhost`), `orchestrator_namespace` (`orchestrator`),
 `params_file`.
